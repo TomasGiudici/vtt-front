@@ -1,0 +1,78 @@
+import type { KonvaEventObject } from 'konva/lib/Node.js'
+import { Circle, Group, Image as KonvaImage, Text } from 'react-konva'
+import { factions } from '../domain/demo'
+import type { Point, Token } from '../domain/types'
+import { useImage } from '../persistence/images'
+
+interface Props {
+  token: Token
+  diameter: number
+  selected: boolean
+  interactive: boolean
+  canMove: boolean
+  constrainDrag(position: Point): Point
+  onSelect(): void
+  onStart(event: KonvaEventObject<DragEvent>): void
+  onMove(event: KonvaEventObject<DragEvent>): void
+  onEnd(event: KonvaEventObject<DragEvent>): void
+}
+
+export function TokenPiece({ token, diameter, selected, interactive, canMove, constrainDrag, onSelect, onStart, onMove, onEnd }: Props) {
+  const portrait = useImage(token.portrait)
+  const radius = diameter / 2
+  const color = factions[token.faction].color
+  return (
+    <Group
+      {...token.position}
+      draggable={interactive && canMove}
+      dragBoundFunc={constrainDrag}
+      listening={interactive}
+      name="token"
+      onPointerDown={(event) => {
+        if (event.evt.button === 0) onSelect()
+      }}
+      onDragStart={onStart}
+      onDragMove={onMove}
+      onDragEnd={onEnd}
+    >
+      {selected && <Circle radius={radius + 5} stroke="#d8bfa4" strokeWidth={1.4} strokeScaleEnabled={false} listening={false} />}
+      <Circle radius={radius} fill="#201e28" shadowColor="#000" shadowBlur={9} shadowOpacity={0.8} shadowOffsetY={4} />
+      <Group listening={false} clipFunc={(ctx) => ctx.arc(0, 0, radius, 0, Math.PI * 2)}>
+        {portrait ? (
+          <KonvaImage
+            image={portrait}
+            x={-radius}
+            y={-radius}
+            width={radius * 2}
+            height={radius * 2}
+            crop={{
+              x: (portrait.naturalWidth - Math.min(portrait.naturalWidth, portrait.naturalHeight)) / 2,
+              y: (portrait.naturalHeight - Math.min(portrait.naturalWidth, portrait.naturalHeight)) / 2,
+              width: Math.min(portrait.naturalWidth, portrait.naturalHeight),
+              height: Math.min(portrait.naturalWidth, portrait.naturalHeight),
+            }}
+          />
+        ) : (
+          <Text x={-diameter / 2} y={-diameter * 0.17} width={diameter} align="center" text={token.name.slice(0, 2).toUpperCase()} fontSize={diameter * 0.34} fontFamily="system-ui" fill={color} />
+        )}
+      </Group>
+      <Circle radius={radius} stroke={color} strokeWidth={2} strokeScaleEnabled={false} listening={false} />
+      {(selected || diameter >= 128) && <Text
+        text={token.name}
+        x={-diameter}
+        y={diameter / 2 + 3}
+        width={diameter * 2}
+        align="center"
+        fontSize={Math.min(25, diameter * 0.23)}
+        fontFamily="system-ui"
+        fontStyle="bold"
+        fill="#f5e9e1"
+        stroke="#131217"
+        strokeWidth={2.8}
+        fillAfterStrokeEnabled
+        listening={false}
+      />}
+    </Group>
+  )
+}
+
