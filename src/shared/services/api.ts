@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined
-const apiUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '')
+export const apiUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '')
 const publicKey = key && !key.startsWith('sb_secret_') &&
   (key.startsWith('sb_publishable_') || isLegacyAnonKey(key))
 
@@ -18,7 +18,7 @@ export class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message) }
 }
 
-export async function api<T>(path: string, init: RequestInit = {}, as: 'json' | 'blob' = 'json'): Promise<T> {
+export async function apiResponse(path: string, init: RequestInit = {}): Promise<Response> {
   const { data } = await auth!.auth.getSession()
   if (!data.session) throw new ApiError('Tu sesión venció. Volvé a iniciar sesión.', 401)
   const send = (token: string) => {
@@ -36,6 +36,11 @@ export async function api<T>(path: string, init: RequestInit = {}, as: 'json' | 
     const error = await response.json().catch(() => ({})) as { message?: string }
     throw new ApiError(error.message ?? 'No se pudo completar la operación.', response.status)
   }
+  return response
+}
+
+export async function api<T>(path: string, init: RequestInit = {}, as: 'json' | 'blob' = 'json'): Promise<T> {
+  const response = await apiResponse(path, init)
   if (response.status === 204) return undefined as T
   return (as === 'blob' ? await response.blob() : await response.json()) as T
 }

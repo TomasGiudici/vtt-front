@@ -1,0 +1,74 @@
+/* Shared materials and typography. All three engravings are original SVG artwork. */
+:root {
+  --ink:#181916; --surface:#242520; --raised:#30312b; --paper:#e6e1d4;
+  --ash:#b7b3a6; --rule:#57574c; --rubric:#844f46; --rubric-light:#d5a299;
+  --display: ui-serif, Georgia, serif; --body: system-ui, sans-serif;
+  --grain:url('./art/grain.svg'); --seal:url('./art/seal.svg');
+  --engraving:url('./art/observatory.svg');
+  --panel:var(--surface); --panel-raised:var(--raised); --line:var(--rule);
+  --muted:var(--ash); --accent:var(--rubric-light); --gold:var(--paper);
+  font-family:var(--body); background:var(--ink); color:var(--paper);
+}
+.cloud-app,.auth-screen {background:var(--grain) var(--ink);color:var(--paper)}
+.cloud-nav,.topbar {background:var(--grain) var(--surface);border-bottom:3px double var(--rule)}
+.brand-name {font-family:var(--display);color:var(--paper);letter-spacing:.08em}
+.cloud-nav .brand-name,.auth-card .brand-name {display:inline-flex;align-items:center;gap:.55em}
+.cloud-nav .brand-name::before,.auth-card .brand-name::before {content:"";width:34px;height:34px;background:var(--seal) center/contain}
+.cloud-nav .button {border:0;border-bottom:2px solid transparent;background:transparent}
+.cloud-nav [aria-current=page] {border-bottom-color:var(--rubric-light);color:var(--paper);background:var(--raised)}
+.cloud-section {padding-top:clamp(18px,4vw,52px)}
+.cloud-section-title {position:relative;isolation:isolate;overflow:hidden;min-height:140px;padding:24px clamp(16px,3vw,38px);background:var(--surface);border-block:3px double var(--rule);margin-bottom:24px}
+.cloud-section-title::before {content:"";position:absolute;inset:0;z-index:-1;background:var(--engraving) 76% bottom/auto 100% no-repeat;opacity:.68}
+.cloud-section-title h1,.auth-card h1 {font:normal clamp(30px,4vw,48px)/1.1 var(--display);font-variant:small-caps;color:var(--paper);text-shadow:0 1px 2px var(--ink)}
+.cloud-card {background:var(--grain) var(--surface);border:1px solid var(--rule);border-radius:0;box-shadow:inset 0 0 0 3px var(--surface),inset 0 0 0 4px #424339}
+.cloud-card h2 {font-family:var(--display);font-size:23px;color:var(--paper)}
+.character-card,.scene-card {padding:19px}
+.character-card img,.character-placeholder {width:100%;height:148px;border:1px solid var(--rule);border-radius:0;object-fit:contain;background:var(--ink)}
+.character-placeholder {background:var(--seal) center/72px no-repeat var(--ink);color:var(--paper);align-items:end}
+.scene-card img {border-radius:0}
+@media(max-width:620px){.cloud-section-title{min-height:104px}.cloud-section-title::before{background-position:right bottom;opacity:.32}.cloud-section{padding-inline:12px}}
+
+/* Shared controls, dialogs and surfaces */
+.button,.icon-button,.map-picker,.field input:not([type=range]),.field select,.field textarea,.field input::file-selector-button,.roster-item,.sheet-dialog,.popup,.calibration-form,.zoom-controls,.board-hint,.notification>div {border-radius:0}
+.button,.map-picker,.map-picker option,.field input::file-selector-button {background:var(--raised);border-color:var(--rule);color:var(--paper)}
+.button:hover,.icon-button:hover,.roster-item:hover {background:#393a33;color:var(--paper);border-color:var(--ash)}
+.button.primary,.button.primary:hover {background:var(--rubric);color:#fff5e5;border-color:#b88577}
+.button.primary:hover {background:#955d51}
+.button.danger,.icon-button.danger,.form-feedback {color:#e4aba0}
+.button.danger:hover,.icon-button.danger:hover {background:#4b322d;color:#f6d4c9}
+.field {color:var(--paper)}
+.field input:not([type=range]),.field select,.field textarea {background:var(--ink);color:var(--paper);border-color:var(--rule)}
+.check-row input {accent-color:var(--rubric-light)}
+.popup,.calibration-form,.zoom-controls,.board-hint,.cloud-notice,.notification>div {background:var(--grain) var(--surface);color:var(--paper);border-color:var(--rule);box-shadow:none}
+.popup {border:3px double var(--rule)}
+.popup-content header,.sheet-toolbar {border-bottom:1px solid var(--rule);padding-bottom:8px}
+.popup h2,.sheet-toolbar h2,.scene h1,.roster h2,.selected-token h2 {font-family:var(--display);font-variant:small-caps;color:var(--paper)}
+.auth-card {position:relative;width:min(460px,100%);padding:clamp(20px,4vw,36px)}
+.auth-card::before {content:"";display:block;height:100px;margin-bottom:20px;border-bottom:3px double var(--rule);background:var(--engraving) center 63%/cover}
+.auth-card h1 {font-size:34px}
+.auth-card .popup-actions {margin-top:22px}
+.board {background:var(--grain) var(--ink)}
+.sidebar,.statusbar,.sheet-toolbar,.sheet-dialog,.sheet-viewer {background-color:var(--surface);color:var(--paper);border-color:var(--rule)}
+.sidebar {scrollbar-color:var(--rule) transparent}
+.board-hint,.statusbar,.brand-subtitle,.scene,.field,.sheet-toolbar [role=status],.roster-speed {color:var(--ash)}
+.roster-item,.portrait,.sheet-scroll {background:var(--ink);border-color:var(--rule)}
+.roster-name,.zoom-controls>span {color:var(--paper)}
+.icon-button {color:var(--ash)}
+.roster-item[aria-pressed=true],.icon-button[aria-pressed=true] {background:#40342e;border-color:#ab8978;color:var(--paper)}
+.sheet-message {background:var(--raised);color:var(--paper)}
+.selected-token,.selected-token img {border-color:var(--rule)}
+.player {--faction:#b2c4ac}.ally {--faction:#adbdc8}.enemy {--faction:#d59a8e}
+.cloud-app:has(>.app) {height:100dvh;display:flex;flex-direction:column}
+.cloud-app>.app {min-height:0;flex:1}
+@media(max-width:730px){.cloud-app:has(>.app){height:auto;min-height:100dvh}.cloud-app>.app{min-height:100dvh}}
+@media(prefers-reduced-motion:reduce){.button,.icon-button{transition:none}}
+
+
+.app {display:flex;flex-direction:column;position:relative}
+.app>.workspace {flex:1;min-height:0}
+.board-nav-tools,.board-header-actions {display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
+.board-nav-tools {flex:1;justify-content:flex-end}
+.board-nav-tools .scene,.local-board-nav .scene {max-width:min(24vw,320px)}
+.board-nav-tools .scene h1,.local-board-nav .scene h1 {font-size:18px}
+.board-save-error {position:absolute;bottom:12px;left:12px;background:var(--surface);color:var(--paper);padding:8px;border:1px solid var(--rule)}
+@media(max-width:730px){.board-nav-tools {flex-basis:100%;justify-content:flex-start;order:1}.board-nav-tools .scene {max-width:100%}}

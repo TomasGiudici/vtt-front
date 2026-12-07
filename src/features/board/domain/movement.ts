@@ -16,6 +16,21 @@ export function limitMovement(origin: Point, destination: Point, radius: number)
   }
 }
 
+export function limitBoardDrag(origin: Point, destination: Point, radius: number, edges: { min: Point; max: Point }, footprint: number): Point {
+  const clamp = (value: number, min: number, max: number) => {
+    const inset = Math.min(footprint, (max - min) / 2)
+    return Math.max(min + inset, Math.min(max - inset, value))
+  }
+  const inside = {
+    x: clamp(destination.x, edges.min.x, edges.max.x),
+    y: clamp(destination.y, edges.min.y, edges.max.y),
+  }
+  const limited = limitMovement(origin, inside, radius)
+  // A previously saved token outside the board can move in only if it can reach the playable area.
+  return limited.x === clamp(limited.x, edges.min.x, edges.max.x) &&
+    limited.y === clamp(limited.y, edges.min.y, edges.max.y) ? limited : origin
+}
+
 export function exceedsMovement(feet: number, remaining: number): boolean {
   const tolerance = 8 * Number.EPSILON * Math.max(feet, remaining)
   return !Number.isFinite(feet) || feet - remaining > tolerance

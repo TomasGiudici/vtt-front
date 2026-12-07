@@ -53,10 +53,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .loading { display: grid; place-content: center; color: var(--muted); font-size: 14px; }
 
 .sidebar { min-height: 0; overflow: auto; scrollbar-color: #3b3748 transparent; scrollbar-width: thin; border-left: 1px solid #31313d; background: var(--panel); }
-.roster, .properties { padding: 21px 17px; }
-.properties { border-top: 1px solid var(--line); }
+.roster, .selected-token { padding: 21px 17px; }
+.selected-token { border-top: 1px solid var(--line); }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.roster h2, .properties h2 { margin: 0; color: #f0e9f1; font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
+.roster h2 { margin: 0; color: #f0e9f1; font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
 .roster-group { margin-top: 20px; }
 .roster-group h3 { display: flex; align-items: center; gap: 7px; margin: 0 0 7px 3px; text-transform: uppercase; font-size: 10px; letter-spacing: .12em; font-weight: 750; }
 .roster-group h3 span { color: var(--muted); margin-left: auto; padding-right: 5px; font-weight: 600; }
@@ -70,22 +70,11 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .roster-item[aria-pressed=true] { background: #2b2538; border-color: #6a527f; }
 .portrait { width: 31px; height: 31px; border-radius: 100%; border: 1px solid var(--faction); color: var(--faction); background: #252531; overflow: hidden; display: grid; place-items: center; font-size: 10px; font-weight: 700; }
 .portrait img { width: 100%; height: 100%; object-fit: cover; }
-.portrait-large { width: 43px; height: 43px; font-size: 14px; }
 .roster-name { color: #f0e9f2; font-size: 12px; font-weight: 580; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .roster-speed { display: flex; gap: 4px; align-items: center; color: #b9b4c5; font-size: 10px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.empty-inspector { margin-top: 13px; padding: 20px 8px; border: 1px dashed #373647; border-radius: 8px; display: grid; justify-items: center; text-align: center; color: #a194af; }
-.empty-inspector p { margin: 8px 0 3px; color: #d2cbdc; font-size: 12px; font-weight: 600; }
-.empty-inspector span, .empty-roster { color: var(--muted); font-size: 11px; }
-.empty-roster { margin-top: 14px; }
-.inspector { margin-top: 13px; }
-.inspector-identity { display: flex; gap: 9px; align-items: center; margin-bottom: 10px; }
-.inspector-identity > div { min-width: 0; }
-.inspector-identity strong { font-size: 13px; display: block; overflow-wrap: anywhere; }
-.inspector-identity .faction-text { font-size: 11px; display: block; }
-.inspector-actions { margin-top: 13px; display: flex; justify-content: space-between; }
-.inspector-actions > .icon-button { border-color: #41303d; }
-.movement-controls { display: grid; gap: 7px; margin-top: 13px; color: #c3c0cd; font-size: 12px; }
-.movement-controls .button { justify-self: start; }
+.empty-roster { margin-top: 14px; color: var(--muted); font-size: 11px; }
+.selected-token h2 { margin: 0; font-size: 20px; overflow-wrap: anywhere; }
+.selected-token img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: contain; margin-top: 12px; background: var(--ink, #1b1c26); border: 1px solid var(--line); }
 
 .field { display: grid; gap: 5px; margin-top: 10px; min-width: 0; color: #cbc5d4; font-size: 11px; font-weight: 600; }
 .field input:not([type=range]), .field select { width: 100%; min-width: 0; padding: 7px 9px; border-radius: 5px; border: 1px solid #39394a; background: #1b1c26; color: #f1eaf2; font-size: 13px; }
@@ -118,7 +107,7 @@ body:has(dialog[open]) .notification { display: none; }
 @media (max-width: 880px) {
   .workspace { grid-template-columns: minmax(0, 1fr) 265px; }
   .topbar { padding-inline: 13px; gap: 8px; grid-template-columns: 160px minmax(0, 1fr) auto; }
-  .roster, .properties { padding-inline: 11px; }
+  .roster, .selected-token { padding-inline: 11px; }
   .board-hint { display: none; }
   .board-hint.calibration-hint { display: block; top: 10px; bottom: auto; left: 9px; right: 9px; }
   .calibration-form { z-index: 1; }
@@ -138,6 +127,6 @@ body:has(dialog[open]) .notification { display: none; }
   .workspace { grid-template-columns: minmax(0, 1fr); }
   .board { height: max(410px, 57dvh); }
   .sidebar { border-top: 1px solid var(--line); border-left: none; }
-  .roster, .properties { padding-inline: 15px; }
+  .roster, .selected-token { padding-inline: 15px; }
   .statusbar { padding-inline: 10px; }
 }

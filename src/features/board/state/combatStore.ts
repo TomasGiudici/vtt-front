@@ -10,6 +10,7 @@ interface CombatState {
   selectedId: string | null
   tool: Tool
   ready: boolean
+  dragging: boolean
   ignoreMovement: boolean
   saveStatus: 'saved' | 'saving' | 'error'
   select(id: string | null): void
@@ -28,6 +29,7 @@ export const useCombat = create<CombatState>((set, get) => ({
   selectedId: null,
   tool: 'select',
   ready: false,
+  dragging: false,
   ignoreMovement: false,
   saveStatus: 'saved',
   select: (selectedId) => set({ selectedId }),
@@ -90,7 +92,21 @@ export function openSavedCombat(combat: Combat, save: (value: Combat) => Promise
   changingScene = true
   remoteSave = save
   latest++
-  useCombat.setState({ combat, ready: true, selectedId: null, tool: 'select', ignoreMovement: false, saveStatus: 'saved' })
+  useCombat.setState({ combat, ready: true, dragging: false, selectedId: null, tool: 'select', ignoreMovement: false, saveStatus: 'saved' })
+  changingScene = false
+}
+
+export function replaceSavedCombat(combat: Combat) {
+  const { selectedId, combat: previous } = useCombat.getState()
+  const map = previous.map && combat.map &&
+    previous.map.id === combat.map.id && previous.map.width === combat.map.width &&
+    previous.map.height === combat.map.height &&
+    JSON.stringify(previous.map.asset) === JSON.stringify(combat.map.asset) ? previous.map : combat.map
+  changingScene = true
+  useCombat.setState({
+    combat: { ...combat, map }, saveStatus: 'saved',
+    selectedId: combat.tokens.some(token => token.id === selectedId) ? selectedId : null,
+  })
   changingScene = false
 }
 
@@ -102,7 +118,7 @@ export function clearSavedCombat() {
   changingScene = true
   remoteSave = undefined
   latest++
-  useCombat.setState({ combat: demo, ready: false, selectedId: null, saveStatus: 'saved' })
+  useCombat.setState({ combat: demo, ready: false, dragging: false, selectedId: null, saveStatus: 'saved' })
   changingScene = false
 }
 

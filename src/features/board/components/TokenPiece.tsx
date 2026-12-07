@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef } from 'react'
+import Konva from 'konva'
 import type { KonvaEventObject } from 'konva/lib/Node.js'
 import { Circle, Group, Image as KonvaImage, Text } from 'react-konva'
 import { factions } from '../domain/demo'
@@ -6,6 +8,7 @@ import { useImage } from '../persistence/images'
 
 interface Props {
   token: Token
+  preview?: Point
   diameter: number
   selected: boolean
   interactive: boolean
@@ -17,14 +20,31 @@ interface Props {
   onEnd(event: KonvaEventObject<DragEvent>): void
 }
 
-export function TokenPiece({ token, diameter, selected, interactive, canMove, constrainDrag, onSelect, onStart, onMove, onEnd }: Props) {
+export function TokenPiece({ token, preview, diameter, selected, interactive, canMove, constrainDrag, onSelect, onStart, onMove, onEnd }: Props) {
+  const group = useRef<Konva.Group>(null)
+  const hadPreview = useRef(false)
+  useLayoutEffect(() => {
+    const node = group.current
+    if (!node || node.isDragging()) return
+    if (!preview) {
+      if (hadPreview.current) node.position(token.position)
+      hadPreview.current = false
+      return
+    }
+    hadPreview.current = true
+    const tween = new Konva.Tween({ node, ...preview, duration: 0.09 })
+    tween.play()
+    return () => tween.destroy()
+  }, [preview, token.position])
+
   const portrait = useImage(token.portrait)
   const radius = diameter / 2
   const color = factions[token.faction].color
   return (
     <Group
+      ref={group}
       {...token.position}
-      draggable={interactive && canMove}
+      draggable={interactive && canMove && !preview}
       dragBoundFunc={constrainDrag}
       listening={interactive}
       name="token"

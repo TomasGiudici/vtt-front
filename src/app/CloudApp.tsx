@@ -1,11 +1,12 @@
 import { clearPrivateAssets } from '../shared/services/privateFiles'
 import { characterApi } from '../features/characters/api'
+import { watchEncounter } from '../features/encounters/events'
 import { encounterApi } from '../features/encounters/api'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { defaultFeetPerPixel } from '../features/board/domain/scale'
 import type { Asset, Combat } from '../features/board/domain/types'
-import { clearSavedCombat, flushCombat, openSavedCombat, refreshCombatCharacters, useCombat } from '../features/board/state/combatStore'
+import { clearSavedCombat, flushCombat, openSavedCombat, replaceSavedCombat, refreshCombatCharacters, useCombat } from '../features/board/state/combatStore'
 import { combatRepository } from '../features/board/persistence/combatRepository'
 import { BoardView } from '../features/board/components/BoardView'
 import { AuthScreen } from '../features/auth/AuthScreen'
@@ -13,7 +14,7 @@ import { Characters } from '../features/characters/Characters'
 import { Maps } from '../features/maps/Maps'
 import { mapApi, uploadMap } from '../features/maps/api'
 import { Encounters } from '../features/encounters/Encounters'
-import { api, auth, messageOf } from '../shared/services/api'
+import { api, ApiError, auth, messageOf } from '../shared/services/api'
 import { fromEncounter } from '../features/encounters/models'
 import type { Encounter, SavedEncounter } from '../features/encounters/models'
 import type { Character } from '../features/characters/models'
@@ -64,6 +65,9 @@ function SessionApp({ session }: { session: Session }) {
   const [usage, setUsage] = useState<number>()
   const [sheet, setSheet] = useState<Character>()
   const [openId, setOpenId] = useState<string>()
+  const openVersion = useRef<{ id: string; revision: number } | undefined>(undefined)
+  const [conflict, setConflict] = useState(false)
+  const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null)
   const sheetDialog = useRef<HTMLDialogElement>(null)
   const active = useRef(true)
   const characterRefresh = useRef(0)
@@ -123,27 +127,122 @@ function SessionApp({ session }: { session: Session }) {
     if (sheet && !sheetDialog.current?.open) sheetDialog.current?.showModal()
   }, [sheet])
 
+  useEffect(() => {
+    const version = openVersion.current
+    if (page !== 'board' || !openId || version?.id !== openId) return
+    const request = new AbortController()
+    let pending = false
+    let pushed: Encounter | undefined
+    let reading = false
+    let retry: number | undefined
+
+    function removed() {
+      if (request.signal.aborted || openVersion.current !== version) return
+      setError('El combate ya no está disponible.')
+      if (useCombat.getState().saveStatus !== 'saved') return
+      openVersion.current = undefined
+      clearSavedCombat()
+      setOpenId(undefined)
+      setEncounters(items => items.filter(item => item.id !== openId))
+      setPage('encounters')
+    }
+
+    async function refresh() {
+      const board = useCombat.getState()
+      if (!pending || reading || retry !== undefined || request.signal.aborted ||
+        openVersion.current !== version || board.saveStatus !== 'saved' || board.dragging) return
+      const snapshot = pushed
+      pending = false
+      pushed = undefined
+      reading = true
+      try {
+        const latest = snapshot ?? await encounterApi.get(openId!, request.signal)
+        if (request.signal.aborted || openVersion.current !== version || latest.revision <= version!.revision) return
+        const current = useCombat.getState()
+        if (current.saveStatus !== 'saved' || current.dragging) {
+          pending = true
+          return
+        }
+        version!.revision = latest.revision
+        replaceSavedCombat(fromEncounter(latest))
+        setEncounters(items => upsert(items, latest))
+      } catch (failure) {
+        if (request.signal.aborted) return
+        if (failure instanceof ApiError && failure.status === 404) {
+          pending = false
+          removed()
+        } else {
+          pending = true
+          retry = window.setTimeout(() => { retry = undefined; void refresh() }, 1500)
+        }
+      } finally {
+        reading = false
+        void refresh()
+      }
+    }
+
+    const stop = watchEncounter(openId, snapshot => {
+      if (snapshot?.id === openId && Number.isInteger(snapshot.revision)) {
+        if (snapshot.revision <= version.revision) return
+        if (!pushed || snapshot.revision > pushed.revision) pushed = snapshot
+      } else {
+        pushed = undefined
+      }
+      pending = true
+      void refresh()
+    }, removed)
+    const unsubscribe = useCombat.subscribe(() => { void refresh() })
+    return () => {
+      request.abort()
+      window.clearTimeout(retry)
+      unsubscribe()
+      stop()
+    }
+  }, [openId, page])
+
   const requireSaved = async () => {
     if (!await flushCombat()) throw new Error('Hay cambios pendientes en el tablero. Volvé al tablero y reintentá el guardado.')
   }
 
   function openBoard(encounter: Encounter) {
     if (!active.current) return
-    let revision = encounter.revision
+    const version = { id: encounter.id, revision: encounter.revision }
+    openVersion.current = version
+    setConflict(false)
     openSavedCombat(fromEncounter(encounter), async (draft) => {
       try {
-        const response = await encounterApi.save(encounter.id, draft, revision)
-        revision = response.revision
+        const response = await encounterApi.save(encounter.id, draft, version.revision)
+        version.revision = response.revision
         if (active.current) setEncounters((items) => upsert(items, {
           id: draft.id, name: draft.name, updatedAt: new Date().toISOString(), mapId: draft.map?.id ?? null,
         }))
       } catch (failure) {
-        if (active.current) setError(messageOf(failure))
+        if (active.current && openVersion.current === version) {
+          if (failure instanceof ApiError && failure.status === 409) setConflict(true)
+          setError(messageOf(failure))
+        }
         throw failure
       }
     })
     setOpenId(encounter.id)
     setPage('board')
+  }
+
+  async function recoverBoard() {
+    const version = openVersion.current
+    if (!version || !window.confirm('¿Descartar los cambios locales sin guardar y cargar la última versión?')) return
+    try {
+      await flushCombat()
+      const latest = await encounterApi.get(version.id)
+      if (!active.current || openVersion.current !== version || useCombat.getState().saveStatus !== 'error') return
+      version.revision = latest.revision
+      replaceSavedCombat(fromEncounter(latest))
+      setEncounters(items => upsert(items, latest))
+      setConflict(false)
+      setError('')
+    } catch (failure) {
+      if (active.current) setError(messageOf(failure))
+    }
   }
 
   async function open(id: string) {
@@ -152,15 +251,15 @@ function SessionApp({ session }: { session: Session }) {
     openBoard(await encounterApi.get(id))
   }
 
-  async function create(draft: Combat) {
-    const encounter = await encounterApi.create(draft)
+  async function create(draft: Combat, playerIds: string[] = []) {
+    const encounter = await encounterApi.create(draft, playerIds)
     setEncounters((items) => upsert(items, encounter))
     openBoard(encounter)
   }
 
-  async function createEncounter(name: string, map?: SavedMap) {
+  async function createEncounter(name: string, map?: SavedMap, playerIds: string[] = []) {
     await requireSaved()
-    await create({ id: '', name, map: map ? mapAsset(map) : null, tokens: [], feetPerPixel: map?.feetPerPixel ?? defaultFeetPerPixel, grid: map?.grid ?? undefined })
+    await create({ id: '', name, map: map ? mapAsset(map) : null, tokens: [], feetPerPixel: map?.feetPerPixel ?? defaultFeetPerPixel, grid: map?.grid ?? undefined }, playerIds)
   }
 
   async function importLocal() {
@@ -197,10 +296,12 @@ function SessionApp({ session }: { session: Session }) {
       {pages.map(({ id, label }) => <button key={id} className="button" aria-current={page === id ? 'page' : undefined}
         disabled={id === 'board' && !openId} onClick={() => {
           setPage(id)
+          if (id === 'encounters') void encounterApi.list().then(setEncounters).catch((failure) => setError(messageOf(failure)))
           if (id === 'maps') void mapApi.list().then(setMaps).catch((failure) => setError(messageOf(failure)))
         }}>{label}</button>)}
       {admin && <button className="button" onClick={() => void api<{ bytes: number }>('/files/usage')
         .then(({ bytes }) => setUsage(bytes)).catch((failure) => setError(messageOf(failure)))}>Almacenamiento</button>}
+      {page === 'board' && openId && <div className="board-nav-tools" ref={setToolbarHost} />}
       <button className="button signout" onClick={() => void (async () => {
         try {
           await requireSaved()
@@ -238,14 +339,14 @@ function SessionApp({ session }: { session: Session }) {
         setPage((current) => current === 'board' ? 'encounters' : current)
       }
     }} />}
-    {!loading && page === 'encounters' && <Encounters maps={maps} encounters={encounters}
+    {!loading && page === 'encounters' && <Encounters currentUser={session.user.id} maps={maps} encounters={encounters}
       create={createEncounter} open={open} importLocal={importLocal} remove={async (id) => {
         await requireSaved()
         await encounterApi.remove(id)
         if (id === openId) { clearSavedCombat(); setOpenId(undefined) }
         setEncounters((items) => items.filter((encounter) => encounter.id !== id))
       }} />}
-    {!loading && page === 'board' && openId && <BoardView key={openId}
+    {!loading && page === 'board' && openId && <BoardView key={openId} toolbarHost={toolbarHost} recover={conflict ? recoverBoard : undefined}
       header={<select className="map-picker" aria-label="Mapa guardado" value={board.map?.id ?? ''} onFocus={() => {
         void mapApi.list().then(setMaps).catch((failure) => setError(messageOf(failure)))
       }} onChange={(event) => {
@@ -254,6 +355,7 @@ function SessionApp({ session }: { session: Session }) {
         else useCombat.getState().change({ map: null })
       }}>
         <option value="">Sin mapa</option>
+        {board.map?.id && !maps.some(map => map.id === board.map?.id) && <option value={board.map.id}>Mapa del combate</option>}
         {maps.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}
       </select>}
       uploadMap={async (file, name, dimensions) => {
@@ -262,7 +364,7 @@ function SessionApp({ session }: { session: Session }) {
         setMaps((items) => upsert(items, map))
         if (useCombat.getState().combat.id === openId) useMap(map)
       }}
-      tokenOptions={{ characters, uploadPortrait, openSheet: setSheet }}
+      tokenOptions={{ characters, uploadPortrait }}
     />}
     {sheet && <dialog className={'sheet-dialog ' + (page === 'board' ? 'sheet-aside' : '')} ref={sheetDialog}
       aria-label={'Ficha de ' + sheet.name} onCancel={(event) => event.preventDefault()}>

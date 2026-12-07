@@ -4,10 +4,11 @@ import { encounterData } from './models'
 import type { Encounter, SavedEncounter } from './models'
 
 export const encounterApi = {
+  users: () => api<{ id: string; email: string }[]>('/users'),
   list: () => api<SavedEncounter[]>('/encounters'),
-  get: (id: string) => api<Encounter>('/encounters/' + id),
-  create: (draft: Combat) => api<Encounter>('/encounters', {
-    method: 'POST', body: JSON.stringify(encounterData(draft)),
+  get: (id: string, signal?: AbortSignal) => api<Encounter>('/encounters/' + id, { signal }),
+  create: (draft: Combat, playerIds: string[]) => api<Encounter>('/encounters', {
+    method: 'POST', body: JSON.stringify({ ...encounterData(draft), playerIds }),
   }),
   save: (id: string, draft: Combat, revision: number) => api<{ revision: number }>('/encounters/' + id, {
     method: 'PUT', body: JSON.stringify({ ...encounterData(draft), revision }),

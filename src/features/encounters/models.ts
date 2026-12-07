@@ -16,7 +16,7 @@ export interface Encounter extends SavedEncounter {
 }
 export function fromEncounter(encounter: Encounter): Combat {
   return {
-    id: encounter.id, name: encounter.name, feetPerPixel: encounter.map?.feetPerPixel ?? encounter.feetPerPixel, grid: encounter.grid ?? undefined,
+    id: encounter.id, name: encounter.name, feetPerPixel: encounter.feetPerPixel, grid: encounter.grid ?? undefined,
     map: encounter.map ? {
       id: encounter.map.id, width: encounter.map.width, height: encounter.map.height,
       asset: { source: 'remote', id: encounter.map.imageId },

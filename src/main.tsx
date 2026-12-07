@@ -5,6 +5,7 @@ import { initializeCombat } from './features/board/state/combatStore'
 import { BoardView } from './features/board/components/BoardView'
 import './shared/styles/styles.css'
 import './shared/styles/cloud.css'
+import './shared/styles/identity.css'
 
 const CloudApp = lazy(() => import('./app/CloudApp'))
 

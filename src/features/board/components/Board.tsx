@@ -1,35 +1,37 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Crosshair, Minus, Plus, Ruler } from 'lucide-react'
-import type { KonvaEventObject } from 'konva/lib/Node.js'
+import type { KonvaEventObject, Node as KonvaNode } from 'konva/lib/Node.js'
 import { Circle, Group, Image as KonvaImage, Label, Layer, Line, Rect, Shape, Stage, Tag, Text } from 'react-konva'
 import { calibrateScale, distance, formatDistance, toMapPoint } from '../domain/geometry'
 import { tokenSizePixels } from '../domain/scale'
-import { exceedsMovement, limitMovement, remainingMovement } from '../domain/movement'
+import { exceedsMovement, limitBoardDrag, remainingMovement } from '../domain/movement'
 import type { Point, Token, Tool } from '../domain/types'
-import { useCombat } from '../state/combatStore'
+import { flushCombat, useCombat } from '../state/combatStore'
 import { useImage } from '../persistence/images'
 import { IconButton } from '../../../shared/components/IconButton'
 import { useBoardCamera } from '../hooks/useBoardCamera'
+import { useDragPreview } from '../hooks/useDragPreview'
 import { TokenPiece } from './TokenPiece'
 
 type Measurement = { from: Point; to?: Point; via?: Point[] }
 type Drag = { id: string; from: Point; to: Point }
 
-const hints: Record<Tool, string> = {
-  select: 'Arrastrá una ficha para moverla o el fondo para recorrer el tablero',
+const hints: Record<Exclude<Tool, 'select'>, string> = {
   measure: 'Marcá dos puntos · Shift + clic para agregar tramos · Esc para borrar',
   calibrate: 'Marcá dos puntos del mapa con una distancia conocida · Esc para cancelar',
 }
 
-export function Board({ report }: { report(message: string): void }) {
+export function Board({ report, live }: { report(message: string): void; live?: boolean }) {
   const { combat, selectedId, select, tool, setTool, move, change, ignoreMovement } = useCombat()
   const { map, tokens, feetPerPixel, grid } = combat
+  const { positions, sendPreview } = useDragPreview(tokens, live ? combat.id : undefined)
   const tokenDiameter = tokenSizePixels(feetPerPixel)
   const mapImage = useImage(map?.asset)
   const { host, view, camera, fitted, zoom, startPan, movePan, stopPan, resetCamera } = useBoardCamera(map)
   const [measure, setMeasure] = useState<Measurement>()
   const [hover, setHover] = useState<Point>()
   const [drag, setDrag] = useState<Drag>()
+  const activeDrag = useRef<{ origin: Point; node: KonvaNode; endPreview(): void } | null>(null)
   const [calibrationError, setCalibrationError] = useState('')
   const selected = tokens.find((token) => token.id === selectedId)
   const dragToken = drag && tokens.find((token) => token.id === drag.id)
@@ -41,7 +43,37 @@ export function Board({ report }: { report(message: string): void }) {
   }, [tool, map])
 
   useEffect(() => {
+    let suppressContextMenu = false
+
+    function cancelDrag() {
+      const current = activeDrag.current
+      if (!current) return false
+      activeDrag.current = null
+      current.node.position(current.origin)
+      current.node.stopDrag()
+      current.endPreview()
+      setDrag(undefined)
+      useCombat.setState({ dragging: false })
+      return true
+    }
+
+    // A second mouse button pressed during a drag still emits mousedown.
+    function mousedown(event: MouseEvent) {
+      if (event.button !== 2) return
+      suppressContextMenu = cancelDrag()
+      if (suppressContextMenu) event.preventDefault()
+    }
+
+    function contextmenu(event: MouseEvent) {
+      if (suppressContextMenu || cancelDrag()) event.preventDefault()
+      suppressContextMenu = false
+    }
+
     function keydown(event: KeyboardEvent) {
+      if (event.key === 'Escape' && cancelDrag()) {
+        event.preventDefault()
+        return
+      }
       if (event.defaultPrevented || document.querySelector('dialog[open]')) return
       if (event.key === 'Escape') {
         setMeasure(undefined)
@@ -62,7 +94,13 @@ export function Board({ report }: { report(message: string): void }) {
       }
     }
     window.addEventListener('keydown', keydown)
-    return () => window.removeEventListener('keydown', keydown)
+    window.addEventListener('mousedown', mousedown, true)
+    window.addEventListener('contextmenu', contextmenu, true)
+    return () => {
+      window.removeEventListener('keydown', keydown)
+      window.removeEventListener('mousedown', mousedown, true)
+      window.removeEventListener('contextmenu', contextmenu, true)
+    }
   }, [setTool, select, tool, map])
 
   const world = (screen: Point) => toMapPoint(screen, camera)
@@ -113,26 +151,46 @@ export function Board({ report }: { report(message: string): void }) {
     }
   }
 
+  function dragDestination(token: Token, position: Point): Point {
+    const edges = map
+      ? { min: { x: 0, y: 0 }, max: { x: map.width, y: map.height } }
+      : { min: topLeft, max: bottomRight }
+    const radius = ignoreMovement ? Infinity : remainingMovement(token) / feetPerPixel
+    return limitBoardDrag(token.position, position, radius, edges, tokenDiameter / 2)
+  }
+
   function constrainDrag(token: Token, screenPosition: Point): Point {
-    if (ignoreMovement) return screenPosition
-    const destination = world(screenPosition)
-    const limited = limitMovement(token.position, destination, remainingMovement(token) / feetPerPixel)
-    if (limited === destination) return screenPosition
+    const limited = dragDestination(token, world(screenPosition))
     return { x: camera.x + limited.x * camera.scale, y: camera.y + limited.y * camera.scale }
   }
 
   function previewDrag(token: Token, event: KonvaEventObject<DragEvent>) {
-    setDrag({ id: token.id, from: token.position, to: event.target.position() })
+    if (activeDrag.current?.node !== event.target) return
+    const position = event.target.position()
+    setDrag({ id: token.id, from: token.position, to: position })
+    sendPreview({ type: 'move', tokenId: token.id, ...position })
   }
 
+  useEffect(() => () => { useCombat.setState({ dragging: false }) }, [])
+
   function finishDrag(token: Token, event: KonvaEventObject<DragEvent>) {
+    if (activeDrag.current?.node !== event.target) return
+    activeDrag.current = null
     const position = event.target.position()
-    const destination = ignoreMovement
-      ? position
-      : limitMovement(token.position, position, remainingMovement(token) / feetPerPixel)
+    const destination = dragDestination(token, position)
     const confirmed = move(token.id, destination)
     event.target.position(confirmed ?? token.position)
     setDrag(undefined)
+    if (live && confirmed && (confirmed.x !== token.position.x || confirmed.y !== token.position.y)) {
+      const dropId = crypto.randomUUID()
+      sendPreview({ type: 'drop', tokenId: token.id, dropId, ...confirmed })
+      void flushCombat().then(saved => {
+        if (!saved) sendPreview({ type: 'rollback', tokenId: token.id, dropId })
+      })
+    } else {
+      sendPreview({ type: 'end', tokenId: token.id })
+    }
+    useCombat.setState({ dragging: false })
     if (confirmed && (confirmed.x !== destination.x || confirmed.y !== destination.y) && !ignoreMovement) {
       report('El desplazamiento supera el movimiento disponible.')
     }
@@ -217,13 +275,22 @@ export function Board({ report }: { report(message: string): void }) {
               {tokens.map((token) => <TokenPiece
                 key={token.id}
                 token={token}
+                preview={drag?.id === token.id ? undefined : positions[token.id]?.position}
                 diameter={tokenDiameter}
                 selected={selectedId === token.id}
                 interactive={tool === 'select'}
                 canMove={ignoreMovement || remainingMovement(token) > 0}
                 constrainDrag={(position) => constrainDrag(token, position)}
                 onSelect={() => select(token.id)}
-                onStart={(event) => { select(token.id); previewDrag(token, event) }}
+                  onStart={(event) => {
+                    activeDrag.current = {
+                      origin: token.position, node: event.target,
+                      endPreview: () => sendPreview({ type: 'end', tokenId: token.id }),
+                    }
+                    useCombat.setState({ dragging: true })
+                    select(token.id)
+                    previewDrag(token, event)
+                  }}
                 onMove={(event) => previewDrag(token, event)}
                 onEnd={(event) => finishDrag(token, event)}
               />)}
@@ -263,9 +330,9 @@ export function Board({ report }: { report(message: string): void }) {
           <button className="button primary" type="submit">Aplicar escala</button>
         </div>
       </form>}
-      <div className={'board-hint' + (tool === 'calibrate' && !measure?.to ? ' calibration-hint' : '')} aria-live="polite">
+      {tool !== 'select' && <div className={'board-hint' + (tool === 'calibrate' && !measure?.to ? ' calibration-hint' : '')} aria-live="polite">
         {tool === 'calibrate' && !measure?.to && calibrationError ? calibrationError : hints[tool]}
-      </div>
+      </div>}
       <div className="zoom-controls" role="toolbar" aria-label="Zoom y medición">
         <IconButton label="Medir distancia (M)" icon={Ruler} pressed={tool === 'measure'}
           onClick={() => setTool(tool === 'measure' ? 'select' : 'measure')} />

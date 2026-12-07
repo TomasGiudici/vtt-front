@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { calibrateScale, distance, formatDistance, toMapPoint } from './geometry.ts'
 import { migrateCombat } from './migrateCombat.ts'
-import { exceedsMovement, limitMovement, moveToken, remainingMovement } from './movement.ts'
+import { exceedsMovement, limitBoardDrag, limitMovement, moveToken, remainingMovement } from './movement.ts'
 import { defaultFeetPerPixel, tokenSizePixels } from './scale.ts'
 import type { Token } from './types.ts'
 
@@ -10,6 +10,23 @@ const token: Token = {
   id: 'test', name: 'Fighter', faction: 'player', sizePx: 64, speed: 30,
   position: { x: -10.25, y: 20.125 }, movementSpent: 0,
 }
+
+test('el arrastre mantiene la ficha entera dentro del tablero aun con movimiento libre', () => {
+  const edges = { min: { x: 0, y: 0 }, max: { x: 100, y: 80 } }
+  const origin = { x: 50, y: 40 }
+  const destination = { x: 200, y: -20 }
+  assert.deepEqual(limitBoardDrag(origin, destination, Infinity, edges, 10), { x: 90, y: 10 })
+  const limited = limitBoardDrag(origin, destination, 20, edges, 10)
+  assert.equal(distance(origin, limited, 1), 20)
+  assert.deepEqual(limited, { x: 66, y: 28 })
+})
+
+test('una ficha antigua fuera del tablero puede volver al interior cuando le alcanza el movimiento', () => {
+  const edges = { min: { x: 0, y: 0 }, max: { x: 100, y: 80 } }
+  const origin = { x: -10, y: 40 }
+  assert.deepEqual(limitBoardDrag(origin, { x: 10, y: 40 }, 19, edges, 10), origin)
+  assert.deepEqual(limitBoardDrag(origin, { x: 10, y: 40 }, 20, edges, 10), { x: 10, y: 40 })
+})
 
 test('el movimiento conserva coordenadas continuas y cobra una diagonal euclidiana', () => {
   const destination = { x: -2.75, y: 30.125 }
