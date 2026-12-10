@@ -1,3 +1,10 @@
+.encounter-name > span,
+.encounter-participants > legend {
+  font-size: 13.2px;
+}
+.encounter-map-options { margin-top: 12px; }
+.encounter-participants > legend { margin-bottom: 5px; }
+
 .participant-list {
   max-height: 14rem;
   min-width: 0;
@@ -26,7 +33,7 @@
 }
 .participant-row + .participant-row {
   position: relative; border-top: 1px solid var(--rule); }
-.participant-row span { overflow-wrap: anywhere; }
+.participant-row span { font-size: 1.2em; overflow-wrap: anywhere; }
 .participant-row svg { flex: none; visibility: hidden; color: var(--rubric-light); }
 .participant-row:hover { background: var(--raised); }
 .participant-row:has(:checked) { background: #40342e; }

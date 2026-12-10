@@ -1,0 +1,40 @@
+.popup.form-options-popup { width: min(660px, calc(100vw - 24px)); }
+
+.form-options {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: clamp(6px, 2vw, 16px);
+}
+
+.form-options > .button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: clamp(100px, 22vw, 138px);
+  padding: 8px 4px;
+  text-align: center;
+}
+
+.form-options > .button[data-selected=true] {
+  border-color: var(--rubric-light);
+}
+
+.form-options > .button[data-dragging=true] {
+  border-color: var(--rubric-light);
+  background: var(--raised);
+  outline: 1px dashed var(--rubric-light);
+  outline-offset: -5px;
+}
+
+.map-image-options { margin-top: 12px; }
+
+.form-options small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

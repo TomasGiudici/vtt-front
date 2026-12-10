@@ -1,8 +1,30 @@
 import { distance } from './geometry.ts'
-import type { Point, Token } from './types.ts'
+import type { Combat, Point, Token } from './types.ts'
+
+export function canMoveToken(combat: Combat, token: Token): boolean {
+  return !combat.access || combat.access.isDm ||
+    (token.faction === 'player' && token.ownerId === combat.access.actorId)
+}
+
+export function movesFreely(combat: Combat, token: Token, localOverride: boolean): boolean {
+  return combat.access ? combat.access.isDm && token.faction === 'player' : localOverride
+}
 
 export function remainingMovement(token: Token): number {
   return Math.max(0, token.speed - token.movementSpent)
+}
+
+type Footprint = Pick<Token, 'id' | 'sizePx' | 'position'>
+
+export function isOccupied(token: Footprint, position: Point, tokens: readonly Footprint[]): boolean {
+  return tokens.some(other => {
+    if (other.id === token.id) return false
+    const center = other.position
+    const radii = (token.sizePx + other.sizePx) / 2
+    const tolerance = Math.min(radii * 1e-7, 8 * Number.EPSILON *
+      Math.max(radii, Math.abs(position.x), Math.abs(position.y), Math.abs(center.x), Math.abs(center.y)))
+    return radii - distance(position, center, 1) > tolerance
+  })
 }
 
 export function limitMovement(origin: Point, destination: Point, radius: number): Point {
@@ -36,9 +58,10 @@ export function exceedsMovement(feet: number, remaining: number): boolean {
   return !Number.isFinite(feet) || feet - remaining > tolerance
 }
 
-export function moveToken(token: Token, position: Point, feetPerPixel: number, ignoreLimit: boolean): Token {
+export function moveToken(token: Token, position: Point, feetPerPixel: number, ignoreLimit: boolean, tokens: readonly Token[] = []): Token {
   const cost = distance(token.position, position, feetPerPixel)
   if (!Number.isFinite(cost) || (position.x === token.position.x && position.y === token.position.y)) return token
+  if (isOccupied(token, position, tokens)) return token
   if (ignoreLimit) return { ...token, position }
   if (exceedsMovement(cost, remainingMovement(token))) return token
   return { ...token, position, movementSpent: Math.min(token.speed, token.movementSpent + cost) }

@@ -1,9 +1,11 @@
 import { create } from 'zustand'
 import { demo } from '../domain/demo'
-import { moveToken } from '../domain/movement'
+import { canMoveToken, movesFreely, moveToken } from '../domain/movement'
 import type { Combat, Point, Token, Tool } from '../domain/types'
 import { combatRepository } from '../persistence/combatRepository'
 import { pendingImages, releaseImages } from '../persistence/images'
+
+const movementOrigins = new WeakMap<Combat, Token>()
 
 interface CombatState {
   combat: Combat
@@ -48,11 +50,15 @@ export const useCombat = create<CombatState>((set, get) => ({
   setIgnoreMovement: (ignoreMovement) => set({ ignoreMovement }),
   resetMovement: (id) => get().update(id, { movementSpent: 0 }),
   move: (id, position) => {
-    const { combat, ignoreMovement, update } = get()
+    const { combat, ignoreMovement } = get()
     const token = combat.tokens.find((candidate) => candidate.id === id)
-    if (!token) return
-    const moved = moveToken(token, position, combat.feetPerPixel, ignoreMovement)
-    if (moved !== token) update(id, { position: moved.position, movementSpent: moved.movementSpent })
+    if (!token || !canMoveToken(combat, token)) return
+    const moved = moveToken(token, position, combat.feetPerPixel, movesFreely(combat, token, ignoreMovement), combat.tokens)
+    if (moved !== token) {
+      const next = { ...combat, tokens: combat.tokens.map(candidate => candidate.id === id ? moved : candidate) }
+      movementOrigins.set(next, token)
+      set({ combat: next })
+    }
     return moved.position
   },
 }))
@@ -61,6 +67,16 @@ let lastSave: Promise<void> = Promise.resolve()
 let latest = 0
 let remoteSave: ((combat: Combat) => Promise<void>) | undefined
 let changingScene = false
+
+export function rollbackRejectedMove(snapshot: Combat) {
+  const original = movementOrigins.get(snapshot)
+  if (!original || useCombat.getState().combat !== snapshot) return
+  changingScene = true
+  useCombat.setState({
+    combat: { ...snapshot, tokens: snapshot.tokens.map(token => token.id === original.id ? original : token) },
+  })
+  changingScene = false
+}
 
 useCombat.subscribe(({ combat, ready }, previous) => {
   if (changingScene || !ready || !previous.ready || combat === previous.combat) return
@@ -127,7 +143,7 @@ export function refreshCombatCharacters(characters: Pick<Token, 'characterId' | 
   changingScene = true
   useCombat.setState(({ combat }) => ({
     combat: { ...combat, tokens: combat.tokens.map((token) => {
-      if (!token.characterId) return token
+      if (!token.characterId || (combat.access && token.ownerId !== combat.access.actorId)) return token
       const character = byId.get(token.characterId)
       return character ? { ...token, name: character.name, portrait: character.portrait, speed: speeds.get(token.characterId) ?? token.speed }
         : { ...token, characterId: undefined }

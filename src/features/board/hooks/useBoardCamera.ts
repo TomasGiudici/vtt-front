@@ -28,8 +28,27 @@ export function useBoardCamera(map: BoardMap | null) {
     return () => observer.disconnect()
   }, [])
 
+  const mapKey = JSON.stringify(map)
+  const lastFit = useRef<{ mapKey: string; view: typeof view } | null>(null)
   const fitted = useMemo(() => fit(view, map), [view, map])
-  useLayoutEffect(() => setCamera(fitted), [fitted])
+  useLayoutEffect(() => {
+    if (!view.width || !view.height) return
+    const previous = lastFit.current
+    lastFit.current = { mapKey, view }
+    if (!previous || previous.mapKey !== mapKey) {
+      setCamera(fitted)
+      return
+    }
+
+    // Keep the same map point at the center when the panel changes the viewport.
+    const dx = (view.width - previous.view.width) / 2
+    const dy = (view.height - previous.view.height) / 2
+    if (!dx && !dy) return
+    if (pan.current) {
+      pan.current.camera = { ...pan.current.camera, x: pan.current.camera.x + dx, y: pan.current.camera.y + dy }
+    }
+    setCamera(current => ({ ...current, x: current.x + dx, y: current.y + dy }))
+  }, [fitted, mapKey, view])
 
   function zoom(multiplier: number, cursor: Point = { x: view.width / 2, y: view.height / 2 }) {
     setCamera((previous) => {

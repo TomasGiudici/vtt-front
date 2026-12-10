@@ -18,9 +18,11 @@ export class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message) }
 }
 
-export async function apiResponse(path: string, init: RequestInit = {}): Promise<Response> {
+type ApiRequest = RequestInit & { expectedUserId?: string }
+
+export async function apiResponse(path: string, { expectedUserId, ...init }: ApiRequest = {}): Promise<Response> {
   const { data } = await auth!.auth.getSession()
-  if (!data.session) throw new ApiError('Tu sesión venció. Volvé a iniciar sesión.', 401)
+  if (!data.session || (expectedUserId !== undefined && data.session.user.id !== expectedUserId)) throw new ApiError('Tu sesión venció. Volvé a iniciar sesión.', 401)
   const send = (token: string) => {
     const headers = new Headers(init.headers)
     headers.set('Authorization', 'Bearer ' + token)
@@ -39,7 +41,7 @@ export async function apiResponse(path: string, init: RequestInit = {}): Promise
   return response
 }
 
-export async function api<T>(path: string, init: RequestInit = {}, as: 'json' | 'blob' = 'json'): Promise<T> {
+export async function api<T>(path: string, init: ApiRequest = {}, as: 'json' | 'blob' = 'json'): Promise<T> {
   const response = await apiResponse(path, init)
   if (response.status === 204) return undefined as T
   return (as === 'blob' ? await response.blob() : await response.json()) as T

@@ -1,12 +1,15 @@
 import { useState } from 'react'
 import { auth, messageOf } from '../../shared/services/api'
+import { LoadingScreen } from '../../shared/components/LoadingScreen'
 
 export function AuthScreen() {
   const [register, setRegister] = useState(false)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
 
-  return <main className="auth-screen">
+  return <>
+    {busy && <LoadingScreen fullPage label={register ? 'Creando cuenta.' : 'Iniciando sesión.'} />}
+    <main className="auth-screen" hidden={busy}>
     <section className="cloud-card auth-card">
       <div className="brand-name">Cielo Gris</div>
       <h1>{register ? 'Crear cuenta' : 'Iniciar sesión'}</h1>
@@ -42,5 +45,6 @@ export function AuthScreen() {
         </div>
       </form>
     </section>
-  </main>
+    </main>
+  </>
 }

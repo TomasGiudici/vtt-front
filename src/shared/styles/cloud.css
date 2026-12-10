@@ -1,13 +1,12 @@
 .cloud-app { min-height: 100dvh; color: #f0e9f2; background: #15151d; }
+.cloud-app:has(> .screen-loading) { display: flex; flex-direction: column; }
 .cloud-nav { min-height: 56px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 20px; background: #1e1e29; border-bottom: 1px solid #383744; }
 .cloud-nav .brand-name { margin-right: 14px; }
 .cloud-nav .signout { margin-left: auto; }
 .cloud-nav [aria-current=page] { background: #392e4a; border-color: #625477; }
 .cloud-app .app { height: calc(100dvh - 56px); }
-.cloud-app .board-header-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
-.map-picker { min-width: 0; max-width: 180px; border: 1px solid #39394a; color: #e7dce9; background: #1b1c26; border-radius: 6px; padding: 6px; }
-.map-picker option { background: #1b1c26; }
 .auth-screen { min-height: 100dvh; display: grid; place-items: center; padding: 20px; background: #14141c; }
+.auth-screen[hidden] { display: none; }
 .cloud-card { border: 1px solid #3a374a; background: #20212b; border-radius: 10px; padding: 16px; }
 .auth-card { width: min(460px, 100%); padding: 25px; }
 .auth-card h1, .cloud-section h1 { font: 500 28px Georgia, serif; margin: 12px 0; }
@@ -16,9 +15,8 @@
 .cloud-section-title { justify-content: space-between; margin-bottom: 14px; }
 .cloud-cards { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
 .cloud-card h2 { font: 500 19px Georgia, serif; margin: 8px 0; overflow-wrap: anywhere; }
-.character-card img, .character-placeholder { width: 76px; height: 76px; border-radius: 50%; border: 1px solid #625477; object-fit: cover; }
-.character-placeholder { display: grid; place-items: center; color: #d6c2e9; font-weight: 600; }
 .scene-card img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 6px; }
+.scene-card-blank { width: 100%; aspect-ratio: 3 / 2; background: #141414; border: 1px solid var(--rule); border-radius: 6px; }
 .cloud-rows { display: grid; gap: 10px; }
 .cloud-row h2 { flex: 1 1 180px; }
 .cloud-notice { display: flex; align-items: center; gap: 8px; padding: 8px 20px; background: #302642; }
@@ -26,25 +24,18 @@
 .sheet-dialog { position: fixed; inset: 10px; width: calc(100% - 20px); height: calc(100dvh - 20px); max-width: 1250px; max-height: none; margin: auto; border-radius: 10px; padding: 0; border: 1px solid #4a4359; background: #23232d; color: #f0e9f2; }
 .sheet-dialog.sheet-aside { left: auto; right: 10px; width: min(calc(100% - 20px), 960px); max-width: 78vw; }
 .sheet-dialog::backdrop { background: #0a091179; }
+.sheet-opening { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px; background: var(--surface); }
+.sheet-opening > .icon-button { position: absolute; inset: 12px auto auto 12px; }
+.sheet-render-pending { visibility: hidden; }
+.sheet-page-loading { position: absolute; inset: 0; display: flex; }
 .sheet-viewer { background: #1b1b24; display: flex; flex-direction: column; height: 100%; overflow: hidden; color: #f0e9f2; }
-.sheet-viewer:fullscreen { width: 100%; }
 .sheet-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 9px; border-bottom: 1px solid #4a4359; }
-.sheet-toolbar h2 { font: 500 17px Georgia, serif; flex: 1 1 120px; margin: 0 5px; }
 .sheet-toolbar [role=status] { font-size: 12px; color: #c3b5ce; padding-inline: 5px; }
 .sheet-message { padding: 10px; margin: 0; color: #e0cbec; background: #2c2636; font-size: 13px; }
 .sheet-scroll { flex: 1; overflow: auto; padding-block: 12px; background: #15151e; }
-.sheet-page { position: relative; margin: 0 auto 12px; background: white; }
-.sheet-dark .sheet-page { background: #24232b; }
-.sheet-dark .react-pdf__Page__canvas { filter: invert(0.89) hue-rotate(180deg) brightness(1.14) saturate(0.75); }
-.sheet-widget { position: absolute; z-index: 3; box-sizing: border-box; min-width: 0; padding: 0 2px; border: 0; border-radius: 2px; color: #202035; background: #eef0ff57; font-family: Arial, sans-serif; line-height: 1.15; }
-.sheet-dark .sheet-widget { color: #f2edf5; background: #302e45de; color-scheme: dark; }
-.sheet-widget:focus-visible { outline: 1px solid #b18adb; }
-.sheet-check { margin: 0; accent-color: #8464a9; cursor: pointer; }
-.sheet-multiline { resize: none; }
 
 @media (max-width: 730px) {
   .cloud-nav { padding-inline: 10px; }
   .cloud-app .topbar { min-height: 110px; }
-  .cloud-app .board-header-actions { flex-wrap: wrap; }
   .sheet-dialog.sheet-aside { width: calc(100% - 20px); max-width: none; }
 }

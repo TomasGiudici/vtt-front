@@ -4,14 +4,16 @@ import type { KonvaEventObject } from 'konva/lib/Node.js'
 import { Circle, Group, Image as KonvaImage, Text } from 'react-konva'
 import { factions } from '../domain/demo'
 import type { Point, Token } from '../domain/types'
-import { useImage } from '../persistence/images'
 
 interface Props {
   token: Token
+  portrait?: HTMLImageElement
   preview?: Point
   diameter: number
+  occupied: boolean
   selected: boolean
   interactive: boolean
+  measurable: boolean
   canMove: boolean
   constrainDrag(position: Point): Point
   onSelect(): void
@@ -20,7 +22,7 @@ interface Props {
   onEnd(event: KonvaEventObject<DragEvent>): void
 }
 
-export function TokenPiece({ token, preview, diameter, selected, interactive, canMove, constrainDrag, onSelect, onStart, onMove, onEnd }: Props) {
+export function TokenPiece({ token, portrait, preview, diameter, occupied, selected, interactive, measurable, canMove, constrainDrag, onSelect, onStart, onMove, onEnd }: Props) {
   const group = useRef<Konva.Group>(null)
   const hadPreview = useRef(false)
   useLayoutEffect(() => {
@@ -37,7 +39,6 @@ export function TokenPiece({ token, preview, diameter, selected, interactive, ca
     return () => tween.destroy()
   }, [preview, token.position])
 
-  const portrait = useImage(token.portrait)
   const radius = diameter / 2
   const color = factions[token.faction].color
   return (
@@ -46,16 +47,17 @@ export function TokenPiece({ token, preview, diameter, selected, interactive, ca
       {...token.position}
       draggable={interactive && canMove && !preview}
       dragBoundFunc={constrainDrag}
-      listening={interactive}
+      listening={interactive || measurable}
       name="token"
       onPointerDown={(event) => {
-        if (event.evt.button === 0) onSelect()
+        if (interactive && event.evt.button === 0) onSelect()
       }}
       onDragStart={onStart}
       onDragMove={onMove}
       onDragEnd={onEnd}
     >
-      {selected && <Circle radius={radius + 5} stroke="#d8bfa4" strokeWidth={1.4} strokeScaleEnabled={false} listening={false} />}
+      {selected && <Circle radius={radius + 5} stroke={occupied ? '#e49387' : '#d8bfa4'} dash={occupied ? [4, 3] : undefined}
+        strokeWidth={occupied ? 2 : 1.4} strokeScaleEnabled={false} listening={false} />}
       <Circle radius={radius} fill="#201e28" shadowColor="#000" shadowBlur={9} shadowOpacity={0.8} shadowOffsetY={4} />
       <Group listening={false} clipFunc={(ctx) => ctx.arc(0, 0, radius, 0, Math.PI * 2)}>
         {portrait ? (

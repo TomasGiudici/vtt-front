@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api, apiUrl, ApiError } from '../../../shared/services/api'
 import type { Point, Token } from '../domain/types'
 
 type Preview = { sender: string; position: Point; dropId?: string }
+type Pin = Point & { id: number }
 type DragFrame = { type: 'move'; tokenId: string; x: number; y: number }
   | { type: 'end'; tokenId: string }
   | { type: 'drop'; tokenId: string; dropId: string; x: number; y: number }
@@ -10,9 +11,18 @@ type DragFrame = { type: 'move'; tokenId: string; x: number; y: number }
 
 export function useDragPreview(tokens: Token[], encounterId?: string) {
   const [positions, setPositions] = useState<Record<string, Preview>>({})
+  const [pins, setPins] = useState<Pin[]>([])
+  const nextPin = useRef(0)
   const connection = useRef<WebSocket | null>(null)
   const lastMove = useRef(-Infinity)
   const currentDrag = useRef<Extract<DragFrame, { type: 'move' }> | null>(null)
+  const addPin = useCallback((position: Point) => {
+    const id = nextPin.current++
+    setPins(previous => [...previous, { ...position, id }])
+  }, [])
+  const removePin = useCallback((id: number) => {
+    setPins(previous => previous.filter(pin => pin.id !== id))
+  }, [])
 
   useLayoutEffect(() => {
     const confirmed = Object.entries(positions).filter(([id, preview]) => {
@@ -76,6 +86,11 @@ export function useDragPreview(tokens: Token[], encounterId?: string) {
             return
           }
           const { tokenId, sender } = event
+          if (event.type === 'pin' && sender && Number.isFinite(event.x) && Number.isFinite(event.y) &&
+              typeof event.x === 'number' && typeof event.y === 'number') {
+            addPin({ x: event.x, y: event.y })
+            return
+          }
           if (!tokenId || !sender) return
           const expire = (delay: number) => {
             window.clearTimeout(timers.get(tokenId)?.id)
@@ -128,7 +143,15 @@ export function useDragPreview(tokens: Token[], encounterId?: string) {
       socket?.close()
       clear()
     }
-  }, [encounterId])
+  }, [encounterId, addPin])
+
+  function sendPin(position: Point) {
+    addPin(position)
+    const socket = connection.current
+    if (socket?.readyState !== WebSocket.OPEN) return false
+    socket.send(JSON.stringify({ type: 'pin', ...position }))
+    return true
+  }
 
   function sendPreview(event: DragFrame) {
     if (event.type !== 'rollback') currentDrag.current = event.type === 'move' ? event : null
@@ -142,5 +165,5 @@ export function useDragPreview(tokens: Token[], encounterId?: string) {
     socket.send(JSON.stringify(event))
   }
 
-  return { positions, sendPreview }
+  return { positions, sendPreview, pins, sendPin, removePin }
 }

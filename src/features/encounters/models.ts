@@ -1,28 +1,32 @@
 import type { Combat, Grid, Token } from '../board/domain/types'
-import type { SavedMap } from '../maps/models'
+import { mapAsset, type SavedMap } from '../maps/models'
+import { defaultFeetPerPixel, scalePoint } from '../board/domain/scale'
 
 export interface SavedEncounter {
   id: string; name: string; updatedAt: string; mapId: string | null
+  isDm?: boolean
 }
 type SavedToken = Pick<Token, 'id' | 'name' | 'faction' | 'speed' | 'movementSpent' | 'sizePx'> & {
-  x: number; y: number; imageId: string | null; characterId: string | null; bundledIcon: string | null
+  x: number; y: number; imageId: string | null; characterId: string | null; bundledIcon: string | null; ownerId: string | null
 }
 export interface Encounter extends SavedEncounter {
   revision: number
+  members: { userId: string; role: 'DM' | 'PLAYER' }[]
   map: SavedMap | null
   feetPerPixel: number
   grid: Grid | null
   tokens: SavedToken[]
 }
-export function fromEncounter(encounter: Encounter): Combat {
+export function fromEncounter(encounter: Encounter, actorId: string): Combat {
+  const ratio = encounter.feetPerPixel / defaultFeetPerPixel
   return {
-    id: encounter.id, name: encounter.name, feetPerPixel: encounter.feetPerPixel, grid: encounter.grid ?? undefined,
-    map: encounter.map ? {
-      id: encounter.map.id, width: encounter.map.width, height: encounter.map.height,
-      asset: { source: 'remote', id: encounter.map.imageId },
-    } : null,
-    tokens: encounter.tokens.map(({ x, y, imageId, characterId, bundledIcon, id, name, faction, speed, sizePx, movementSpent }) => ({
-      id, name, faction, speed, sizePx, movementSpent, position: { x, y }, characterId: characterId ?? undefined,
+    id: encounter.id, name: encounter.name, feetPerPixel: defaultFeetPerPixel,
+    access: { actorId, isDm: encounter.members.some(member => member.userId === actorId && member.role === 'DM') },
+    grid: encounter.grid ? { ...encounter.grid, sizePx: Math.min(600, Math.max(8, encounter.grid.sizePx * ratio)) } : undefined,
+    map: encounter.map ? mapAsset(encounter.map) : null,
+    tokens: encounter.tokens.map(({ x, y, imageId, characterId, ownerId, bundledIcon, id, name, faction, speed, movementSpent, sizePx }) => ({
+      id, name, faction, speed, sizePx: sizePx * ratio, movementSpent, position: scalePoint({ x, y }, ratio), characterId: characterId ?? undefined,
+      ownerId: ownerId ?? undefined,
       portrait: imageId ? { source: 'remote', id: imageId } : bundledIcon ? { source: 'bundled', path: bundledIcon } : undefined,
     })),
   }

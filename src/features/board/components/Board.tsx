@@ -1,45 +1,43 @@
 import { useEffect, useRef, useState } from 'react'
-import { Crosshair, Minus, Plus, Ruler } from 'lucide-react'
+import type { ComponentProps, MouseEvent as ReactMouseEvent } from 'react'
 import type { KonvaEventObject, Node as KonvaNode } from 'konva/lib/Node.js'
 import { Circle, Group, Image as KonvaImage, Label, Layer, Line, Rect, Shape, Stage, Tag, Text } from 'react-konva'
-import { calibrateScale, distance, formatDistance, toMapPoint } from '../domain/geometry'
-import { tokenSizePixels } from '../domain/scale'
-import { exceedsMovement, limitBoardDrag, remainingMovement } from '../domain/movement'
-import type { Point, Token, Tool } from '../domain/types'
+import { distance, formatDistance, toMapPoint } from '../domain/geometry'
+import { canMoveToken, exceedsMovement, isOccupied, limitBoardDrag, movesFreely, remainingMovement } from '../domain/movement'
+import type { Asset, Point, Token, Tool } from '../domain/types'
 import { flushCombat, useCombat } from '../state/combatStore'
-import { useImage } from '../persistence/images'
-import { IconButton } from '../../../shared/components/IconButton'
+import { BoardToolbar } from './BoardToolbar'
 import { useBoardCamera } from '../hooks/useBoardCamera'
 import { useDragPreview } from '../hooks/useDragPreview'
 import { TokenPiece } from './TokenPiece'
+import { BoardPin } from './BoardPin'
 
 type Measurement = { from: Point; to?: Point; via?: Point[] }
 type Drag = { id: string; from: Point; to: Point }
 
-const hints: Record<Exclude<Tool, 'select'>, string> = {
-  measure: 'Marcá dos puntos · Shift + clic para agregar tramos · Esc para borrar',
-  calibrate: 'Marcá dos puntos del mapa con una distancia conocida · Esc para cancelar',
-}
+const measureHint = 'Marcá fichas o puntos · Shift + clic para agregar tramos · Esc para borrar'
 
-export function Board({ report, live }: { report(message: string): void; live?: boolean }) {
-  const { combat, selectedId, select, tool, setTool, move, change, ignoreMovement } = useCombat()
+export function Board({ live, imageFor, report, ...toolbarOptions }: Omit<ComponentProps<typeof BoardToolbar>, 'camera'> & {
+  live?: boolean
+  imageFor(asset?: Asset): HTMLImageElement | undefined
+}) {
+  const { combat, selectedId, select, tool, setTool, move, ignoreMovement } = useCombat()
   const { map, tokens, feetPerPixel, grid } = combat
-  const { positions, sendPreview } = useDragPreview(tokens, live ? combat.id : undefined)
-  const tokenDiameter = tokenSizePixels(feetPerPixel)
-  const mapImage = useImage(map?.asset)
+  const { positions, sendPreview, pins, sendPin, removePin } = useDragPreview(tokens, live ? combat.id : undefined)
+  const mapImage = imageFor(map?.asset)
   const { host, view, camera, fitted, zoom, startPan, movePan, stopPan, resetCamera } = useBoardCamera(map)
   const [measure, setMeasure] = useState<Measurement>()
   const [hover, setHover] = useState<Point>()
   const [drag, setDrag] = useState<Drag>()
   const activeDrag = useRef<{ origin: Point; node: KonvaNode; endPreview(): void } | null>(null)
-  const [calibrationError, setCalibrationError] = useState('')
+  const lastPin = useRef(-Infinity)
+  const middlePan = useRef(false)
   const selected = tokens.find((token) => token.id === selectedId)
   const dragToken = drag && tokens.find((token) => token.id === drag.id)
 
   useEffect(() => {
     setMeasure(undefined)
     setHover(undefined)
-    setCalibrationError('')
   }, [tool, map])
 
   useEffect(() => {
@@ -78,16 +76,15 @@ export function Board({ report, live }: { report(message: string): void; live?: 
       if (event.key === 'Escape') {
         setMeasure(undefined)
         setHover(undefined)
-        setCalibrationError('')
         if (tool !== 'select') setTool('select')
         else select(null)
         return
       }
       if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]')) return
       if (event.ctrlKey || event.metaKey || event.altKey) return
-      const keys: Record<string, Tool> = { v: 'select', m: 'measure', c: 'calibrate' }
+      const keys: Record<string, Tool> = { v: 'select', m: 'measure' }
       const next = keys[event.key.toLowerCase()]
-      if (next && (next !== 'calibrate' || map)) {
+      if (next) {
         setTool(next)
         setMeasure(undefined)
         setHover(undefined)
@@ -108,35 +105,51 @@ export function Board({ report, live }: { report(message: string): void; live?: 
   const bottomRight = world({ x: view.width, y: view.height })
   const rangeOrigin = dragToken && drag ? drag.from : selected?.position
   const rangeToken = dragToken ?? selected
-  const rangeRadius = rangeToken ? remainingMovement(rangeToken) / feetPerPixel : 0
+  const rangeRadius = rangeToken && canMoveToken(combat, rangeToken) && !movesFreely(combat, rangeToken, ignoreMovement)
+    ? remainingMovement(rangeToken) / feetPerPixel : 0
+
+  function placePin(cursor: Point) {
+    const now = performance.now()
+    if (activeDrag.current || now - lastPin.current < 250) return
+    const position = world(cursor)
+    if (map && (position.x < 0 || position.y < 0 || position.x > map.width || position.y > map.height)) return
+    lastPin.current = now
+    if (!sendPin(position) && live) report('El pin solo se ve en tu tablero mientras se restablece la conexión.')
+  }
+
+  function hostPoint(event: ReactMouseEvent<HTMLDivElement>): Point {
+    const bounds = event.currentTarget.getBoundingClientRect()
+    return { x: event.clientX - bounds.left, y: event.clientY - bounds.top }
+  }
+
+  function measurementPoint(target: KonvaNode, cursor: Point): Point {
+    // The token group is positioned in map coordinates, like the ruler.
+    const token = tool === 'measure' ? target.findAncestor('.token', true) : undefined
+    return token?.position() ?? world(cursor)
+  }
 
   function pointerDown(event: KonvaEventObject<PointerEvent>) {
     const { evt, target } = event
     const stage = target.getStage()
     const cursor = stage?.getPointerPosition()
     if (!cursor) return
-    if (evt.button === 1 || (evt.button === 0 && tool === 'select' && target === stage)) {
-      if (evt.button === 1) evt.preventDefault()
+    if (evt.button === 0 && tool === 'select' && target === stage) {
       startPan(cursor, evt.pointerId)
       if (evt.target instanceof Element) evt.target.setPointerCapture(evt.pointerId)
       return
     }
     if (evt.button !== 0) return
-    if (tool === 'measure' || tool === 'calibrate') {
-      const point = world(cursor)
-      if (tool === 'calibrate') {
-        if (!map || measure?.to || point.x < 0 || point.y < 0 || point.x > map.width || point.y > map.height) return
-        if (measure && distance(measure.from, point, 1) === 0) {
-          setCalibrationError('Elegí un segundo punto distinto.')
-          return
-        }
-        setCalibrationError('')
-      }
+    if (tool === 'pin') {
+      placePin(cursor)
+      return
+    }
+    if (tool === 'measure') {
+      const point = measurementPoint(target, cursor)
       setHover(point)
       setMeasure((previous) => {
         if (!previous) return { from: point }
         if (!previous.to) return { ...previous, to: point }
-        if (tool === 'measure' && event.evt.shiftKey) return { ...previous, via: [...(previous.via ?? []), previous.to], to: point }
+        if (event.evt.shiftKey) return { ...previous, via: [...(previous.via ?? []), previous.to], to: point }
         return { from: point }
       })
     }
@@ -145,9 +158,8 @@ export function Board({ report, live }: { report(message: string): void; live?: 
   function pointerMove(event: KonvaEventObject<PointerEvent>) {
     const cursor = event.target.getStage()?.getPointerPosition()
     if (!cursor) return
-    if (movePan(cursor, event.evt.pointerId)) return
-    if (tool === 'measure' || tool === 'calibrate') {
-      setHover(world(cursor))
+    if (tool === 'measure' && !(event.evt.buttons & 4)) {
+      setHover(measurementPoint(event.target, cursor))
     }
   }
 
@@ -155,8 +167,8 @@ export function Board({ report, live }: { report(message: string): void; live?: 
     const edges = map
       ? { min: { x: 0, y: 0 }, max: { x: map.width, y: map.height } }
       : { min: topLeft, max: bottomRight }
-    const radius = ignoreMovement ? Infinity : remainingMovement(token) / feetPerPixel
-    return limitBoardDrag(token.position, position, radius, edges, tokenDiameter / 2)
+    const radius = movesFreely(combat, token, ignoreMovement) ? Infinity : remainingMovement(token) / feetPerPixel
+    return limitBoardDrag(token.position, position, radius, edges, token.sizePx / 2)
   }
 
   function constrainDrag(token: Token, screenPosition: Point): Point {
@@ -178,6 +190,7 @@ export function Board({ report, live }: { report(message: string): void; live?: 
     activeDrag.current = null
     const position = event.target.position()
     const destination = dragDestination(token, position)
+    const occupied = isOccupied(token, destination, useCombat.getState().combat.tokens)
     const confirmed = move(token.id, destination)
     event.target.position(confirmed ?? token.position)
     setDrag(undefined)
@@ -191,28 +204,49 @@ export function Board({ report, live }: { report(message: string): void; live?: 
       sendPreview({ type: 'end', tokenId: token.id })
     }
     useCombat.setState({ dragging: false })
-    if (confirmed && (confirmed.x !== destination.x || confirmed.y !== destination.y) && !ignoreMovement) {
+    if (occupied) {
+      report('Esa posición está ocupada por otra ficha.')
+    } else if (confirmed && (confirmed.x !== destination.x || confirmed.y !== destination.y) && !movesFreely(combat, token, ignoreMovement)) {
       report('El desplazamiento supera el movimiento disponible.')
     }
   }
 
-  const measuring = (tool === 'measure' || tool === 'calibrate') && measure
+  const measuring = tool === 'measure' && measure
   const from = drag?.from ?? (measuring ? measuring.from : undefined)
   const to = drag?.to ?? (measuring ? measuring.to ?? hover : undefined)
   const path = from && to ? [from, ...(drag ? [] : measure?.via ?? []), to] : []
   const span = path.length ? path.slice(1).reduce((sum, point, index) => sum + distance(path[index], point, feetPerPixel), 0) : undefined
   const labelFrom = path.at(-2)
-  const beyondRange = dragToken && span !== undefined && exceedsMovement(span, remainingMovement(dragToken))
-  const lineColor = drag && !beyondRange ? '#a3edc8' : '#f1cc9c'
+  const beyondRange = dragToken && !movesFreely(combat, dragToken, ignoreMovement) &&
+    span !== undefined && exceedsMovement(span, remainingMovement(dragToken))
+  const occupied = !!(drag && dragToken && isOccupied(dragToken, drag.to, tokens))
+  const lineColor = occupied ? '#e49387' : drag && !beyondRange ? '#a3edc8' : '#f1cc9c'
 
-  return (
+  return <>
+    <BoardToolbar {...toolbarOptions} report={report} camera={{
+      percent: Math.round(camera.scale / fitted.scale * 100), zoom, center: resetCamera,
+    }} />
     <section className="board" aria-label="Tablero de combate">
       <div
         ref={host}
         className={'stage-host tool-' + tool}
+        onPointerDown={(event) => {
+          if (event.button !== 1) return
+          middlePan.current = false
+          startPan(hostPoint(event), event.pointerId)
+          event.currentTarget.setPointerCapture(event.pointerId)
+        }}
+        onMouseDown={(event) => { if (event.button === 1) event.preventDefault() }}
+        onPointerMove={(event) => movePan(hostPoint(event), event.pointerId)}
         onPointerUp={(event) => {
           const clickedBackground = stopPan(event.pointerId)
+          if (event.button === 1) middlePan.current = !clickedBackground
           if (clickedBackground && event.button === 0 && tool === 'select') select(null)
+        }}
+        onAuxClick={(event) => {
+          if (event.button !== 1) return
+          event.preventDefault()
+          if (!middlePan.current) placePin(hostPoint(event))
         }}
         onLostPointerCapture={(event) => stopPan(event.pointerId)}
         onPointerCancel={(event) => stopPan(event.pointerId)}
@@ -231,7 +265,9 @@ export function Board({ report, live }: { report(message: string): void; live?: 
           <Layer listening={false}>
             <Group x={camera.x} y={camera.y} scaleX={camera.scale} scaleY={camera.scale}>
               {map && <>
-                <Rect width={map.width} height={map.height} fill="#20272a" shadowColor="black" shadowBlur={32} shadowOpacity={0.57} stroke="#54505a" strokeWidth={1} strokeScaleEnabled={false} />
+                <Rect width={map.width} height={map.height} fill={map.asset ? '#20272a' : '#141414'}
+                  cornerRadius={map.asset ? 0 : 8 / camera.scale}
+                  shadowColor="black" shadowBlur={32} shadowOpacity={0.57} stroke="#54505a" strokeWidth={1} strokeScaleEnabled={false} />
                 {mapImage && <KonvaImage image={mapImage} width={map.width} height={map.height} />}
               </>}
             </Group>
@@ -275,11 +311,14 @@ export function Board({ report, live }: { report(message: string): void; live?: 
               {tokens.map((token) => <TokenPiece
                 key={token.id}
                 token={token}
+                portrait={imageFor(token.portrait)}
                 preview={drag?.id === token.id ? undefined : positions[token.id]?.position}
-                diameter={tokenDiameter}
+                diameter={token.sizePx}
+                occupied={occupied && drag?.id === token.id}
                 selected={selectedId === token.id}
                 interactive={tool === 'select'}
-                canMove={ignoreMovement || remainingMovement(token) > 0}
+                measurable={tool === 'measure'}
+                canMove={canMoveToken(combat, token) && (movesFreely(combat, token, ignoreMovement) || remainingMovement(token) > 0)}
                 constrainDrag={(position) => constrainDrag(token, position)}
                 onSelect={() => select(token.id)}
                   onStart={(event) => {
@@ -297,7 +336,9 @@ export function Board({ report, live }: { report(message: string): void; live?: 
             </Group>
           </Layer>
           <Layer listening={false}>
-            {tool !== 'calibrate' && labelFrom && to && span !== undefined && <Label
+            {pins.map(pin => <BoardPin key={pin.id} id={pin.id}
+              x={camera.x + pin.x * camera.scale} y={camera.y + pin.y * camera.scale} remove={removePin} />)}
+            {labelFrom && to && span !== undefined && <Label
               x={Math.min(view.width - 52, Math.max(52, camera.x + (labelFrom.x + to.x) * camera.scale / 2))}
               y={Math.min(view.height - 12, Math.max(30, camera.y + (labelFrom.y + to.y) * camera.scale / 2 - 10))}
             >
@@ -307,41 +348,9 @@ export function Board({ report, live }: { report(message: string): void; live?: 
           </Layer>
         </Stage>}
       </div>
-      {tool === 'calibrate' && measure?.to && <form className="calibration-form popup-content"
-        onSubmit={(event) => {
-          event.preventDefault()
-          const feet = Number(new FormData(event.currentTarget).get('feet'))
-          const scale = calibrateScale(measure.from, measure.to!, feet)
-          if (scale === undefined) {
-            setCalibrationError('Ingresá una distancia válida mayor que cero.')
-            return
-          }
-          change({ feetPerPixel: scale })
-          setTool('select')
-          report('Escala calibrada.')
-        }}>
-        <label className="field">
-          <span>Distancia real entre los puntos (pies)</span>
-          <input name="feet" type="number" min="0" step="any" required autoFocus />
-        </label>
-        {calibrationError && <p role="alert" className="form-feedback">{calibrationError}</p>}
-        <div className="popup-actions">
-          <button className="button" type="button" onClick={() => setTool('select')}>Cancelar</button>
-          <button className="button primary" type="submit">Aplicar escala</button>
-        </div>
-      </form>}
-      {tool !== 'select' && <div className={'board-hint' + (tool === 'calibrate' && !measure?.to ? ' calibration-hint' : '')} aria-live="polite">
-        {tool === 'calibrate' && !measure?.to && calibrationError ? calibrationError : hints[tool]}
-      </div>}
-      <div className="zoom-controls" role="toolbar" aria-label="Zoom y medición">
-        <IconButton label="Medir distancia (M)" icon={Ruler} pressed={tool === 'measure'}
-          onClick={() => setTool(tool === 'measure' ? 'select' : 'measure')} />
-        <IconButton label="Alejar" icon={Minus} onClick={() => zoom(1 / 1.2)} />
-        <span>{Math.round(camera.scale / fitted.scale * 100)}%</span>
-        <IconButton label="Acercar" icon={Plus} onClick={() => zoom(1.2)} />
-        <IconButton label="Ajustar mapa a la vista" icon={Crosshair} onClick={resetCamera} />
-      </div>
+      {tool === 'measure' && <div className="board-hint" aria-live="polite">{measureHint}</div>}
+      {tool === 'pin' && <div className="board-hint" aria-live="polite">Hacé clic en el tablero para compartir un pin · Esc para salir</div>}
     </section>
-  )
+  </>
 }
 

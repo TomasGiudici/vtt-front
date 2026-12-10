@@ -1,21 +1,24 @@
 import { useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { Map } from 'lucide-react'
-import type { ComponentProps, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Board } from './Board'
 import { retryCombatSave, useCombat } from '../state/combatStore'
 import type { MapDimensions } from '../../maps/models'
-import { MapControls } from './MapControls'
+import type { TokenOptions } from './TokenInspector'
 import { TokenPanel } from './TokenPanel'
+import { useBoardImages } from '../hooks/useBoardImages'
+import { LoadingScreen } from '../../../shared/components/LoadingScreen'
 
-export function BoardView({ toolbarHost, header, uploadMap, tokenOptions, recover }: {
+export function BoardView({ live = false, opening = false, savedMapPicker, uploadMap, tokenOptions, recover }: {
   recover?(): Promise<void>
-  toolbarHost?: HTMLElement | null
-  header?: ReactNode
-  uploadMap?(file: File, name: string, dimensions: MapDimensions): Promise<void>
-  tokenOptions?: ComponentProps<typeof TokenPanel>
+  live?: boolean
+  opening?: boolean
+  savedMapPicker?: ReactNode
+  uploadMap?(file: File | undefined, name: string, dimensions: MapDimensions): Promise<void>
+  tokenOptions?: TokenOptions
 }) {
   const { combat, ready, saveStatus } = useCombat()
+  const { loading, missingImages, imageFor } = useBoardImages(combat, ready && !opening)
+  const [panelOpen, setPanelOpen] = useState(true)
   const [notice, setNotice] = useState<{ text: string; id: number }>()
   useEffect(() => {
     if (!notice) return
@@ -24,26 +27,25 @@ export function BoardView({ toolbarHost, header, uploadMap, tokenOptions, recove
   }, [notice])
   const report = (text: string) => setNotice({ text, id: Date.now() })
 
-  const controls = <>
-      <div className="scene">
-        <Map size={18} strokeWidth={1.5} aria-hidden="true" />
-        <h1 title={combat.name}>{combat.name}</h1>
-      </div>
-      <div className="board-header-actions">{header}<MapControls report={report} uploadMap={uploadMap} /></div>
-  </>
   return <div className="app">
-    {toolbarHost === undefined
-      ? <header className="cloud-nav local-board-nav"><span className="brand-name">Cielo Gris</span>{controls}</header>
-      : toolbarHost && createPortal(controls, toolbarHost)}
-    <main className="workspace">
-      {ready ? <Board report={report} live={toolbarHost !== undefined} /> : <section className="board loading">Cargando tablero…</section>}
-      <TokenPanel {...tokenOptions} />
-    </main>
-    {saveStatus === 'error' && <div className="board-save-error" role="alert">
-      Error al guardar. <button className="button" onClick={recover ?? retryCombatSave}>
-        {recover ? 'Cargar última versión' : 'Reintentar guardado'}
-      </button>
-    </div>}
+    {!live && <header className="cloud-nav"><span className="brand-name">Cielo Gris</span></header>}
+    {loading ? <LoadingScreen label="Cargando combate." /> :
+      <main className={'workspace' + (panelOpen ? '' : ' participants-collapsed')}>
+        <Board report={report} live={live} imageFor={imageFor}
+          uploadMap={uploadMap} savedMapPicker={savedMapPicker} tokenOptions={tokenOptions} />
+        <TokenPanel imageFor={imageFor} open={panelOpen} toggle={() => setPanelOpen(value => !value)} />
+        {(missingImages > 0 || saveStatus === 'error') && <div className="board-alerts">
+          {missingImages > 0 && <div role="status">
+            {missingImages === 1 ? 'Una imagen no se pudo cargar' : missingImages + ' imágenes no se pudieron cargar'}
+          </div>}
+          {saveStatus === 'error' && <div>
+            <span role="alert">Error al guardar</span>
+            <button className="button" onClick={recover ?? retryCombatSave}>
+              {recover ? 'Cargar última versión' : 'Reintentar guardado'}
+            </button>
+          </div>}
+        </div>}
+      </main>}
     <div className="notification" role="status">{notice && <div>{notice.text}</div>}</div>
   </div>
 }

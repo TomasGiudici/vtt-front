@@ -1,0 +1,86 @@
+.sheet-viewer {
+  --sheet-paper: #fff;
+  --sheet-ink: #252421;
+  --sheet-secondary-ink: #68655e;
+  --sheet-edit-wash: #2a292407;
+  --sheet-focus-wash: #2a292412;
+  --sheet-focus-line: #787369;
+}
+
+.sheet-viewer.sheet-dark {
+  --sheet-paper: #20201f;
+  --sheet-ink: #d8d5cc;
+  --sheet-secondary-ink: #aaa79e;
+  --sheet-edit-wash: #d8d5cc0a;
+  --sheet-focus-wash: #d8d5cc16;
+  --sheet-focus-line: #969288;
+  color-scheme: dark;
+}
+
+.sheet-filters { position: absolute; pointer-events: none; }
+.sheet-page { position: relative; margin: 0 auto 12px; background: var(--sheet-paper); }
+.sheet-canvas, .sheet-text-layer { position: absolute; inset: 0; }
+.sheet-canvas { width: 100%; height: 100%; }
+.sheet-dark .sheet-canvas { filter: var(--sheet-dark-filter); }
+.sheet-toolbar .icon-button[aria-pressed=true] { border-color: var(--sheet-focus-line); background: var(--sheet-edit-wash); }
+
+.sheet-viewer .sheet-widget {
+  position: absolute;
+  z-index: 3;
+  box-sizing: border-box;
+  margin: 0;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  appearance: none;
+  background: transparent;
+  color: var(--sheet-original-ink, var(--sheet-ink));
+  line-height: 1.12;
+  box-shadow: none;
+}
+
+.sheet-dark .sheet-widget { color: var(--sheet-ink); }
+.sheet-viewer .sheet-widget:not([readonly], :disabled, .sheet-choice-value) { background-color: var(--sheet-edit-wash); }
+.sheet-viewer .sheet-widget:focus-visible,
+.sheet-viewer .sheet-widget:focus {
+  outline: 1px solid var(--sheet-focus-line);
+  outline-offset: -1px;
+}
+.sheet-viewer .sheet-widget:focus:not([readonly]) { background-color: var(--sheet-focus-wash); }
+.sheet-widget::selection { background: var(--sheet-focus-line); color: var(--sheet-paper); }
+
+.sheet-widget.sheet-toggle {
+  display: grid;
+  place-content: center;
+  padding: 0;
+  border-radius: 50%;
+}
+.sheet-toggle:not(.sheet-toggle-native):checked::before {
+  content: "";
+  position: absolute;
+  inset: 27%;
+  border-radius: 50%;
+  background: currentColor;
+}
+.sheet-viewer .sheet-toggle:not(.sheet-toggle-native, :disabled) {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 28%, transparent);
+}
+.sheet-toggle:not(:disabled), .sheet-choice { cursor: pointer; }
+.sheet-choice:not([size]):focus { appearance: auto; }
+.sheet-choice option { color: var(--sheet-ink); background: var(--sheet-paper); }
+.sheet-choice option:checked { background: var(--sheet-edit-wash); }
+.sheet-choice-value { align-content: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.sheet-viewer .sheet-multiline {
+  resize: none;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.sheet-viewer .sheet-multiline:hover,
+.sheet-viewer .sheet-multiline:focus {
+  scrollbar-color: var(--sheet-focus-line) transparent;
+}

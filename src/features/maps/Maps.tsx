@@ -1,19 +1,21 @@
 import { useState } from 'react'
 import { Popup } from '../../shared/components/Controls'
-import { useImage } from '../../shared/services/useImage'
+import { useScreenImages } from '../../shared/services/useImage'
+import { LoadingScreen } from '../../shared/components/LoadingScreen'
 import { messageOf } from '../../shared/services/api'
 import { MapDimensionFields, readMapDimensions } from './MapDimensionFields'
+import { MapCreateFields, readMapDraft } from './MapCreateFields'
 import { mapDimensions, type SavedMap } from './models'
 import { mapApi, uploadMap } from './api'
 
-function MapCard({ map, changed, remove, useMap }: {
-  map: SavedMap; changed(value: SavedMap): void; remove(id: string): Promise<void>; useMap?(value: SavedMap): void
+function MapCard({ map, image, changed, remove, useMap }: {
+  map: SavedMap; image?: string; changed(value: SavedMap): void; remove(id: string): Promise<void>; useMap?(value: SavedMap): void
 }) {
-  const image = useImage({ source: 'remote', id: map.imageId })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   return <article className="cloud-card scene-card">
-    {image && <img src={image.src} alt="" />}
+    {image && <img src={image} alt="" />}
+    {!map.imageId && <div className="scene-card-blank" aria-label="Mapa sin imagen" role="img" />}
     <h2>{map.name}</h2>
     <p className="muted">{(map.width * map.feetPerPixel).toLocaleString('es-AR')} × {(map.height * map.feetPerPixel).toLocaleString('es-AR')} pies</p>
     <div className="cloud-actions">
@@ -57,36 +59,45 @@ function MapCard({ map, changed, remove, useMap }: {
   </article>
 }
 
-export function Maps({ maps, changed, remove, useMap }: {
-  maps: SavedMap[]; changed(value: SavedMap): void; remove(id: string): Promise<void>; useMap?(value: SavedMap): void
+export function Maps({ maps, refreshing, changed, remove, useMap }: {
+  maps: SavedMap[]; refreshing: boolean; changed(value: SavedMap): void; remove(id: string): Promise<void>; useMap?(value: SavedMap): void
 }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  return <section className="cloud-section">
+  const [draft, setDraft] = useState(0)
+  const { loading, missing, urlFor } = useScreenImages(maps.flatMap(({ imageId }) => imageId ? [imageId] : []), 'private')
+  const pending = refreshing || loading
+  return <>
+    {pending && <LoadingScreen label="Cargando mapas." />}
+    <section className="cloud-section" hidden={pending}>
     <div className="cloud-section-title">
       <h1>Mapas</h1>
-      <Popup title="Nuevo mapa" anchor={(open) => <button className="button primary" onClick={() => { setError(''); open() }}>Nuevo mapa</button>}>
-        {(close) => <form onSubmit={async (event) => {
+      <Popup title="Nuevo mapa" className="form-options-popup" anchor={(open) => <button className="button primary" disabled={busy}
+        onClick={() => { setError(''); setDraft(current => current + 1); open() }}>Nuevo mapa</button>}>
+        {(close) => <form key={draft} onSubmit={async (event) => {
           event.preventDefault()
+          if (busy) return
           const data = new FormData(event.currentTarget)
           setBusy(true)
           setError('')
           try {
-            changed(await uploadMap(data.get('image') as File, String(data.get('name')), { dimensions: readMapDimensions(data) }))
+            const { image, name, dimensions } = readMapDraft(data)
+            changed(await uploadMap(image, name, { dimensions }))
             close()
           } catch (failure) { setError(messageOf(failure)) }
           finally { setBusy(false) }
         }}>
-          <label className="field"><span>Nombre</span><input name="name" maxLength={100} required /></label>
-          <label className="field"><span>Imagen del mapa</span><input name="image" type="file" accept="image/*" required /></label>
-          <MapDimensionFields />
+          <MapCreateFields disabled={busy} />
           {error && <p role="alert" className="form-feedback">{error}</p>}
           <div className="popup-actions"><button className="button primary" disabled={busy}>Guardar</button></div>
         </form>}
       </Popup>
     </div>
     {!maps.length && <p className="muted">Todavía no guardaste mapas.</p>}
-    <div className="cloud-cards">{maps.map((map) => <MapCard key={map.id} map={map} changed={changed} remove={remove} useMap={useMap} />)}</div>
-  </section>
+    {missing && <p className="muted" role="status">Algunas imágenes de mapas no se pudieron cargar.</p>}
+    <div className="cloud-cards">{maps.map((map) => <MapCard key={map.id} map={map} image={map.imageId ? urlFor(map.imageId) : undefined}
+      changed={changed} remove={remove} useMap={useMap} />)}</div>
+    </section>
+  </>
 }
 

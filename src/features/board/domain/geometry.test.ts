@@ -1,15 +1,64 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { calibrateScale, distance, formatDistance, toMapPoint } from './geometry.ts'
+import { distance, formatDistance, toMapPoint } from './geometry.ts'
 import { migrateCombat } from './migrateCombat.ts'
-import { exceedsMovement, limitBoardDrag, limitMovement, moveToken, remainingMovement } from './movement.ts'
+import { canMoveToken, exceedsMovement, isOccupied, limitBoardDrag, limitMovement, movesFreely, moveToken, remainingMovement } from './movement.ts'
 import { defaultFeetPerPixel, tokenSizePixels } from './scale.ts'
-import type { Token } from './types.ts'
+import type { Combat, Token } from './types.ts'
 
 const token: Token = {
   id: 'test', name: 'Fighter', faction: 'player', sizePx: 64, speed: 30,
   position: { x: -10.25, y: 20.125 }, movementSpent: 0,
 }
+
+test('cada jugador mueve su ficha y el DM solo reubica gratis a los personajes jugadores', () => {
+  const playerToken = { ...token, ownerId: 'jugador' }
+  const enemy = { ...token, faction: 'enemy' as const }
+  const combat: Combat = {
+    id: 'combat', name: 'Combate', map: null, tokens: [playerToken, enemy], feetPerPixel: defaultFeetPerPixel,
+    access: { actorId: 'jugador', isDm: false },
+  }
+  assert.equal(canMoveToken(combat, playerToken), true)
+  assert.equal(canMoveToken(combat, { ...playerToken, ownerId: 'otro' }), false)
+  assert.equal(canMoveToken(combat, enemy), false)
+  assert.equal(movesFreely(combat, playerToken, true), false)
+  const dm = { ...combat, access: { actorId: 'dm', isDm: true } }
+  assert.equal(canMoveToken(dm, enemy), true)
+  assert.equal(movesFreely(dm, playerToken, false), true)
+  assert.equal(movesFreely(dm, enemy, true), false)
+})
+
+test('la ocupación circular distingue separación, contacto, superposición parcial y total', () => {
+  const other = { ...token, id: 'other', position: { x: 0, y: 0 }, sizePx: 100 }
+  const moving = { ...token, sizePx: 100 }
+  const tokens = [moving, other]
+  assert.equal(isOccupied(moving, moving.position, [moving]), false)
+  assert.equal(isOccupied(moving, { x: 110, y: 0 }, tokens), false)
+  assert.equal(isOccupied(moving, { x: 100, y: 0 }, tokens), false)
+  assert.equal(isOccupied(moving, { x: 99.5, y: 0 }, tokens), true)
+  assert.equal(isOccupied(moving, other.position, tokens), true)
+})
+
+test('radios distintos permiten el contacto diagonal aun con redondeo decimal', () => {
+  const other = { ...token, id: 'large', position: { x: 1000.11, y: 1000.11 }, sizePx: 100 }
+  const moving = { ...token, sizePx: 40 }
+  const tangent = { x: other.position.x + 42, y: other.position.y + 56 }
+  assert.equal(isOccupied(moving, { ...tangent, x: tangent.x - 1e-13 }, [other]), false)
+  assert.equal(isOccupied(moving, { ...tangent, x: tangent.x - 0.0001 }, [other]), true)
+})
+
+test('un destino ocupado devuelve la ficha original y atravesar otra ficha en diagonal es válido', () => {
+  const moving = { ...token, position: { x: 0, y: 0 }, sizePx: 100, movementSpent: 5 }
+  const other = { ...token, id: 'other', position: { x: 120, y: 120 }, sizePx: 100 }
+  const tokens = [moving, other]
+  for (const ignoreMovement of [false, true]) {
+    assert.equal(moveToken(moving, other.position, 0.05, ignoreMovement, tokens), moving)
+    assert.equal(remainingMovement(moving), 25)
+  }
+  const moved = moveToken(moving, { x: 240, y: 240 }, 0.05, false, tokens)
+  assert.deepEqual(moved.position, { x: 240, y: 240 })
+  assert.equal(moved.movementSpent, 5 + Math.hypot(240, 240) * 0.05)
+})
 
 test('el arrastre mantiene la ficha entera dentro del tablero aun con movimiento libre', () => {
   const edges = { min: { x: 0, y: 0 }, max: { x: 100, y: 80 } }
@@ -44,7 +93,7 @@ test('el cálculo conserva la precisión aunque la etiqueta muestre un decimal',
   assert.equal(formatDistance(30), '30,0 pies')
 })
 
-test('la calibración y la medición son independientes del zoom y del desplazamiento de cámara', () => {
+test('la medición con escala fija es independiente del zoom y del desplazamiento de cámara', () => {
   const first = { x: 20.25, y: 40.5 }
   const second = { x: 50.25, y: 80.5 }
   for (const camera of [{ x: 0, y: 0, scale: 1 }, { x: -45, y: 73, scale: 2.5 }]) {
@@ -53,18 +102,9 @@ test('la calibración y la medición son independientes del zoom y del desplazam
     const to = toMapPoint(screen(second), camera)
     assert.deepEqual(from, first)
     assert.deepEqual(to, second)
-    const scale = calibrateScale(from, to, 25.5)
-    assert.equal(scale, 0.51)
-    assert.equal(distance(from, to, scale), 25.5)
-    assert.equal(remainingMovement(token) / scale, 30 / 0.51)
+    assert.equal(distance(from, to, defaultFeetPerPixel), 2.5)
+    assert.equal(remainingMovement(token) / defaultFeetPerPixel, 600)
   }
-})
-
-test('la calibración requiere puntos distintos y una distancia real positiva y finita', () => {
-  const from = { x: 0, y: 0 }
-  const to = { x: 3, y: 4 }
-  assert.equal(calibrateScale(from, from, 10), undefined)
-  for (const invalid of [0, -1, Infinity, NaN]) assert.equal(calibrateScale(from, to, invalid), undefined)
 })
 
 test('varios tramos consumen movimiento y rechazan el siguiente destino fuera de alcance', () => {
@@ -105,19 +145,20 @@ test('el límite tolera solo el error de punto flotante', () => {
   assert.equal(exceedsMovement(0.3000001, 0.3), true)
 })
 
-test('migrar un combate conserva la escala, el centro y el tamaño visual', () => {
+test('migrar un combate conserva las distancias con la escala fija', () => {
   const legacy = {
-    id: 'legacy', name: 'Anterior', map: null, diagonal: 'alternating',
+    id: 'legacy', name: 'Anterior', map: { width: 800, height: 640, asset: { source: 'bundled' as const, path: 'map.jpg' } }, diagonal: 'alternating',
     grid: { size: 80, feet: 5, visible: false, opacity: 0.25, offset: { x: 12, y: -24 } },
     tokens: [{ id: 'large', name: 'Grande', faction: 'enemy' as const, speed: 35, size: 3,
       cell: { x: -2, y: 4 }, portrait: { source: 'local' as const, id: 'portrait' } }],
   }
   const migrated = migrateCombat(legacy)
-  assert.equal(migrated.feetPerPixel, 5 / 80)
+  assert.equal(migrated.feetPerPixel, 0.05)
+  assert.deepEqual(migrated.map, { ...legacy.map, width: 1000, height: 800 })
   assert.equal('grid' in migrated, false)
   assert.deepEqual(migrated.tokens[0], {
-    id: 'large', name: 'Grande', faction: 'enemy', speed: 35, sizePx: 240,
-    position: { x: -28, y: 416 }, movementSpent: 0, portrait: legacy.tokens[0].portrait,
+    id: 'large', name: 'Grande', faction: 'enemy', speed: 35, sizePx: 100,
+    position: { x: -35, y: 520 }, movementSpent: 0, portrait: legacy.tokens[0].portrait,
   })
   assert.equal(migrateCombat(migrated), migrated)
   const currentToken = { ...migrated.tokens[0], movementSpent: 7.5 }
@@ -125,9 +166,7 @@ test('migrar un combate conserva la escala, el centro y el tamaño visual', () =
   assert.deepEqual(migrateCombat(previousSave), { ...migrated, tokens: [currentToken] })
 })
 
-test('una ficha ocupa cinco pies con la escala inicial y con una escala calibrada', () => {
-  assert.equal(tokenSizePixels(defaultFeetPerPixel), 64)
-  const calibrated = calibrateScale({ x: 0, y: 0 }, { x: 100, y: 0 }, 20)!
-  assert.equal(tokenSizePixels(calibrated), 25)
-  assert.equal(tokenSizePixels(calibrated) * calibrated, 5)
+test('una ficha ocupa cinco pies con la escala fija', () => {
+  assert.equal(tokenSizePixels(defaultFeetPerPixel), 100)
+  assert.equal(tokenSizePixels(defaultFeetPerPixel) * defaultFeetPerPixel, 5)
 })

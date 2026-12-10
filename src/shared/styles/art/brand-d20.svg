@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <pattern id="hatch" width="4.8" height="4.8" patternUnits="userSpaceOnUse" patternTransform="rotate(24)">
+      <path d="M1 0 .8 3 1.2 4.8 M3.6 .7l.2 1.7" fill="none" stroke="#262623" stroke-width=".65"/>
+    </pattern>
+  </defs>
+  <path d="M32 3 57 17 58 46 32 61 6 47 7 17Z" fill="#eeeae0" stroke="#c6c4bb" stroke-width="1.5" stroke-linejoin="round"/>
+  <g stroke="#262623" stroke-width="1.9" stroke-linejoin="round">
+    <path d="M32 3 7 17 31 14Z" fill="#f3efe4"/>
+    <path d="M32 3 57 17 31 14Z" fill="#dcd8cd"/>
+    <path d="M7 17 31 14 15 45Z" fill="#eeeadf"/>
+    <path d="M7 17 15 45 6 47Z" fill="#c6c4bb"/>
+    <path d="M6 47 15 45 32 61Z" fill="#bbb9b0"/>
+    <path d="M57 17 31 14 49 44Z" fill="#d7d4cb"/>
+    <path d="M57 17 58 46 49 44Z" fill="#c6c4bb"/>
+    <path d="M58 46 49 44 32 61Z" fill="#bbb9b0"/>
+    <path d="M15 45 49 44 32 61Z" fill="#dcd8cd"/>
+    <path d="M31 14 49 44 15 45Z" fill="#f3efe4"/>
+  </g>
+  <path d="M8 23 13 44 8 45Z M51 43 55 24 56 45Z M11 48 15 47 29 58Z M36 57 49 46 54 47Z M26 53 33 56 42 48 36 51Z" fill="url(#hatch)" opacity=".8"/>
+  <path d="M11 16 20 11l5-2 M41 11l8 5 M11 23l6-2 M52 18l3 2 M20 41l4-7 M40 34l4 7" fill="none" stroke="#262623" stroke-width=".8" stroke-linecap="round" opacity=".44"/>
+  <text x="32" y="40" text-anchor="middle" font-family="Georgia, serif" font-size="15" font-weight="bold" fill="#262623">20</text>
+</svg>

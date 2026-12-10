@@ -10,11 +10,6 @@ export function distance(from: Point, to: Point, feetPerPixel: number): number {
   return Math.hypot(to.x - from.x, to.y - from.y) * feetPerPixel
 }
 
-export function calibrateScale(from: Point, to: Point, feet: number): number | undefined {
-  const scale = feet / distance(from, to, 1)
-  return Number.isFinite(scale) && scale > 0 && Number.isFinite(1000 / scale) ? scale : undefined
-}
-
 const distanceFormat = new Intl.NumberFormat('es-AR', {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
